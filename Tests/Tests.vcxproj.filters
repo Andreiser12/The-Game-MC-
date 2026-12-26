@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="Server" />
+    <Filter Include="Server\Game" />
+    <Filter Include="Server\Lobby" />
+    <Filter Include="Server\Session" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="AssistantAITests.cpp" />
+    <ClCompile Include="CardTests.cpp" />
+    <ClCompile Include="DeckTests.cpp" />
+    <ClCompile Include="LobbyTests.cpp" />
+    <ClCompile Include="PlayerTests.cpp" />
+    <ClCompile Include="SessionManagerTests.cpp" />
+    <ClCompile Include="TableTests.cpp" />
+    <ClCompile Include="..\Server\Game\Card.cpp">
+      <Filter>Server\Game</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Server\Game\Card.cppm">
+      <Filter>Server\Game</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Server\Game\Deck.cpp">
+      <Filter>Server\Game</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Server\Game\Deck.cppm">
+      <Filter>Server\Game</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Server\Game\Player.cpp">
+      <Filter>Server\Game</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Server\Game\Player.cppm">
+      <Filter>Server\Game</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Server\Game\Table.cpp">
+      <Filter>Server\Game</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Server\Game\Table.cppm">
+      <Filter>Server\Game</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Server\Lobby\ChatFilter.cppm">
+      <Filter>Server\Lobby</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Server\Lobby\Lobby.cpp">
+      <Filter>Server\Lobby</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Server\Lobby\Lobby.cppm">
+      <Filter>Server\Lobby</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Server\Session\SessionManager.cpp">
+      <Filter>Server\Session</Filter>
+    </ClCompile>
+    <ClCompile Include="..\Server\Session\SessionManager.cppm">
+      <Filter>Server\Session</Filter>
+    </ClCompile>
+  </ItemGroup>
+</Project>

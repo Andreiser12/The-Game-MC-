@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="Network" />
+    <Filter Include="Panels" />
+    <Filter Include="Resources" />
+    <Filter Include="Widgets" />
+    <Filter Include="Windows" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="Network\ApiClient.cpp">
+      <Filter>Network</Filter>
+    </ClCompile>
+    <ClCompile Include="Network\ApiClient.cppm">
+      <Filter>Network</Filter>
+    </ClCompile>
+    <ClCompile Include="Network\UserProfile.cppm">
+      <Filter>Network</Filter>
+    </ClCompile>
+    <ClCompile Include="Panels\GamePanel.cpp">
+      <Filter>Panels</Filter>
+    </ClCompile>
+    <ClCompile Include="Panels\GamePanel.cppm">
+      <Filter>Panels</Filter>
+    </ClCompile>
+    <ClCompile Include="Panels\HostPanel.cpp">
+      <Filter>Panels</Filter>
+    </ClCompile>
+    <ClCompile Include="Panels\HostPanel.cppm">
+      <Filter>Panels</Filter>
+    </ClCompile>
+    <ClCompile Include="Panels\SettingsState.cppm">
+      <Filter>Panels</Filter>
+    </ClCompile>
+    <ClCompile Include="Panels\Utils.cpp">
+      <Filter>Panels</Filter>
+    </ClCompile>
+    <ClCompile Include="Panels\Utils.cppm">
+      <Filter>Panels</Filter>
+    </ClCompile>
+    <ClCompile Include="Widgets\CardWidget.cpp">
+      <Filter>Widgets</Filter>
+    </ClCompile>
+    <ClCompile Include="Widgets\CardWidget.cppm">
+      <Filter>Widgets</Filter>
+    </ClCompile>
+    <ClCompile Include="Widgets\DeckWidget.cpp">
+      <Filter>Widgets</Filter>
+    </ClCompile>
+    <ClCompile Include="Widgets\DeckWidget.cppm">
+      <Filter>Widgets</Filter>
+    </ClCompile>
+    <ClCompile Include="Widgets\PileWidget.cpp">
+      <Filter>Widgets</Filter>
+    </ClCompile>
+    <ClCompile Include="Widgets\PileWidget.cppm">
+      <Filter>Widgets</Filter>
+    </ClCompile>
+    <ClCompile Include="Windows\ConnectionFailedWindow.cpp">
+      <Filter>Windows</Filter>
+    </ClCompile>
+    <ClCompile Include="Windows\ConnectionFailedWindow.cppm">
+      <Filter>Windows</Filter>
+    </ClCompile>
+    <ClCompile Include="Windows\IWindow.cppm">
+      <Filter>Windows</Filter>
+    </ClCompile>
+    <ClCompile Include="Windows\LoginWindow.cpp">
+      <Filter>Windows</Filter>
+    </ClCompile>
+    <ClCompile Include="Windows\LoginWindow.cppm">
+      <Filter>Windows</Filter>
+    </ClCompile>
+    <ClCompile Include="Windows\MainMenuWindow.cpp">
+      <Filter>Windows</Filter>
+    </ClCompile>
+    <ClCompile Include="Windows\MainMenuWindow.cppm">
+      <Filter>Windows</Filter>
+    </ClCompile>
+    <ClCompile Include="Windows\RegisterWindow.cpp">
+      <Filter>Windows</Filter>
+    </ClCompile>
+    <ClCompile Include="Windows\RegisterWindow.cppm">
+      <Filter>Windows</Filter>
+    </ClCompile>
+    <ClCompile Include="main.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="Resources\Client.rc">
+      <Filter>Resources</Filter>
+    </ResourceCompile>
+  </ItemGroup>
+</Project>

@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="Database" />
+    <Filter Include="Game" />
+    <Filter Include="Lobby" />
+    <Filter Include="Routes" />
+    <Filter Include="Session" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="Database\DatabaseManager.cpp">
+      <Filter>Database</Filter>
+    </ClCompile>
+    <ClCompile Include="Database\DatabaseManager.cppm">
+      <Filter>Database</Filter>
+    </ClCompile>
+    <ClCompile Include="Database\DatabaseStructures.cppm">
+      <Filter>Database</Filter>
+    </ClCompile>
+    <ClCompile Include="Game\Card.cpp">
+      <Filter>Game</Filter>
+    </ClCompile>
+    <ClCompile Include="Game\Card.cppm">
+      <Filter>Game</Filter>
+    </ClCompile>
+    <ClCompile Include="Game\Deck.cpp">
+      <Filter>Game</Filter>
+    </ClCompile>
+    <ClCompile Include="Game\Deck.cppm">
+      <Filter>Game</Filter>
+    </ClCompile>
+    <ClCompile Include="Game\Player.cpp">
+      <Filter>Game</Filter>
+    </ClCompile>
+    <ClCompile Include="Game\Player.cppm">
+      <Filter>Game</Filter>
+    </ClCompile>
+    <ClCompile Include="Game\Table.cpp">
+      <Filter>Game</Filter>
+    </ClCompile>
+    <ClCompile Include="Game\Table.cppm">
+      <Filter>Game</Filter>
+    </ClCompile>
+    <ClCompile Include="Lobby\ChatFilter.cppm">
+      <Filter>Lobby</Filter>
+    </ClCompile>
+    <ClCompile Include="Lobby\Lobby.cpp">
+      <Filter>Lobby</Filter>
+    </ClCompile>
+    <ClCompile Include="Lobby\Lobby.cppm">
+      <Filter>Lobby</Filter>
+    </ClCompile>
+    <ClCompile Include="Lobby\LobbyManager.cpp">
+      <Filter>Lobby</Filter>
+    </ClCompile>
+    <ClCompile Include="Lobby\LobbyManager.cppm">
+      <Filter>Lobby</Filter>
+    </ClCompile>
+    <ClCompile Include="Routes\AuthenticationRoutes.cpp">
+      <Filter>Routes</Filter>
+    </ClCompile>
+    <ClCompile Include="Routes\AuthenticationRoutes.cppm">
+      <Filter>Routes</Filter>
+    </ClCompile>
+    <ClCompile Include="Routes\LobbyRoutes.cpp">
+      <Filter>Routes</Filter>
+    </ClCompile>
+    <ClCompile Include="Routes\LobbyRoutes.cppm">
+      <Filter>Routes</Filter>
+    </ClCompile>
+    <ClCompile Include="Session\SessionManager.cpp">
+      <Filter>Session</Filter>
+    </ClCompile>
+    <ClCompile Include="Session\SessionManager.cppm">
+      <Filter>Session</Filter>
+    </ClCompile>
+    <ClCompile Include="main.cpp" />
+  </ItemGroup>
+</Project>

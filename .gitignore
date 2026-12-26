@@ -9,8 +9,6 @@
 *.user
 *.userosscache
 *.sln.docstates
-*.sln
-*slnx
 *.env
 
 # User-specific files (MonoDevelop/Xamarin Studio)
@@ -418,3 +416,12 @@ FodyWeavers.xsd
 *.msix
 *.msm
 *.msp
+
+# vcpkg
+vcpkg_installed/
+
+# Files created while the game runs
+*.db
+Client/assets/avatars/
+Server/avatars/*
+!Server/avatars/default.png

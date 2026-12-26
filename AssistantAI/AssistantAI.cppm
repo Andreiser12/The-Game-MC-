@@ -9,12 +9,6 @@
 
 export module AssistantAI;
 
-#ifdef ASSISTANTAI_EXPORTS
-#define ASSISTANTAI_API __declspec(dllexport)
-#else
-#define ASSISTANTAI_API __declspec(dllimport)
-#endif
-
 namespace AssistantAI {
 
 	export enum class DeckType : uint8_t {
@@ -48,7 +42,7 @@ namespace AssistantAI {
 		{
 			int gap{ std::abs(static_cast<int>(card) - static_cast<int>(deck.topCard)) };
 
-			if (gap == 10) return -BACKWARDS_TRICK_WEIGHT;
+			if (IsBackwardsTrick(card, deck)) return -BACKWARDS_TRICK_WEIGHT;
 
 			return static_cast<float>(gap);
 		}
@@ -72,19 +66,18 @@ namespace AssistantAI {
 
 		static float ScoreDiversity(uint8_t card, const DeckState& deck, const HandContext& handContext)
 		{
-			std::vector<int> deckPlayability(handContext.decks.size(), 0);
-			for (size_t i = 0; i < handContext.decks.size(); ++i)
-			{
-				for (uint8_t myCard : handContext.myHand)
+			auto countPlayable = [&handContext](const DeckState& target)
 				{
-					if (IsMoveValid(myCard, handContext.decks[i]))
-					{
-						deckPlayability[i]++;
-					}
-				}
+					return static_cast<int>(std::ranges::count_if(handContext.myHand,
+						[&target](uint8_t myCard) { return IsMoveValid(myCard, target); }));
+				};
+
+			int currentDeckOptions{ countPlayable(deck) };
+			int minOtherOptions{ currentDeckOptions };
+			for (const auto& otherDeck : handContext.decks)
+			{
+				minOtherOptions = std::min(minOtherOptions, countPlayable(otherDeck));
 			}
-			int currentDeckOptions{ deckPlayability[deck.id] };
-			int minOtherOptions{ *std::min_element(deckPlayability.begin(), deckPlayability.end()) };
 
 			if (currentDeckOptions > minOtherOptions * 2)
 			{
@@ -108,9 +101,9 @@ namespace AssistantAI {
 			for (uint8_t nextCard : remainingHand)
 			{
 				bool canPlay{ false };
-				for (const auto& deck : handContext.decks)
+				for (const auto& otherDeck : handContext.decks)
 				{
-					DeckState testDeck = (deck.id == deck.id) ? simulatedDeck : deck;
+					const DeckState& testDeck = (otherDeck.id == deck.id) ? simulatedDeck : otherDeck;
 					if (IsMoveValid(nextCard, testDeck))
 					{
 						canPlay = true;
@@ -125,13 +118,17 @@ namespace AssistantAI {
 			return -futureFlexibility * FUTURE_FLEXIBILITY_WEIGHT;
 		}
 
+		static bool IsBackwardsTrick(uint8_t card, const DeckState& deck)
+		{
+			if (deck.type == DeckType::Ascending) return card == deck.topCard - 10;
+			return card == deck.topCard + 10;
+		}
+
 		static bool IsMoveValid(uint8_t card, const DeckState& deck)
 		{
-			if (deck.type == DeckType::Ascending)
-			{
-				return (card == deck.topCard - 10) || (card > deck.topCard);
-			}
-			return (card == deck.topCard + 10) || (card < deck.topCard);
+			if (IsBackwardsTrick(card, deck)) return true;
+			if (deck.type == DeckType::Ascending) return card > deck.topCard;
+			return card < deck.topCard;
 		}
 
 		static std::optional<MoveResult> FindBestMove(
@@ -181,7 +178,3 @@ namespace AssistantAI {
 		static constexpr float FUTURE_FLEXIBILITY_WEIGHT{ 10.0f };
 	};
 };
-
-
-
-

@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <VCProjectVersion>17.0</VCProjectVersion>
+    <ProjectGuid>{7161CCAC-A91F-4589-B30D-E4ED78F40DB7}</ProjectGuid>
+    <RootNamespace>Client</RootNamespace>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+    <VcpkgEnableManifest>true</VcpkgEnableManifest>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <PlatformToolset>v143</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)'=='Debug'" Label="Configuration">
+    <UseDebugLibraries>true</UseDebugLibraries>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)'=='Release'" Label="Configuration">
+    <UseDebugLibraries>false</UseDebugLibraries>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <PropertyGroup>
+    <TargetName>TheGame</TargetName>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <WarningLevel>Level3</WarningLevel>
+      <SDLCheck>true</SDLCheck>
+      <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp20</LanguageStandard>
+      <ScanSourceForModuleDependencies>true</ScanSourceForModuleDependencies>
+    </ClCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="Network\ApiClient.cpp" />
+    <ClCompile Include="Network\ApiClient.cppm" />
+    <ClCompile Include="Network\UserProfile.cppm" />
+    <ClCompile Include="Panels\GamePanel.cpp" />
+    <ClCompile Include="Panels\GamePanel.cppm" />
+    <ClCompile Include="Panels\HostPanel.cpp" />
+    <ClCompile Include="Panels\HostPanel.cppm" />
+    <ClCompile Include="Panels\SettingsState.cppm" />
+    <ClCompile Include="Panels\Utils.cpp" />
+    <ClCompile Include="Panels\Utils.cppm" />
+    <ClCompile Include="Widgets\CardWidget.cpp" />
+    <ClCompile Include="Widgets\CardWidget.cppm" />
+    <ClCompile Include="Widgets\DeckWidget.cpp" />
+    <ClCompile Include="Widgets\DeckWidget.cppm" />
+    <ClCompile Include="Widgets\PileWidget.cpp" />
+    <ClCompile Include="Widgets\PileWidget.cppm" />
+    <ClCompile Include="Windows\ConnectionFailedWindow.cpp" />
+    <ClCompile Include="Windows\ConnectionFailedWindow.cppm" />
+    <ClCompile Include="Windows\IWindow.cppm" />
+    <ClCompile Include="Windows\LoginWindow.cpp" />
+    <ClCompile Include="Windows\LoginWindow.cppm" />
+    <ClCompile Include="Windows\MainMenuWindow.cpp" />
+    <ClCompile Include="Windows\MainMenuWindow.cppm" />
+    <ClCompile Include="Windows\RegisterWindow.cpp" />
+    <ClCompile Include="Windows\RegisterWindow.cppm" />
+    <ClCompile Include="main.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="Resources\Client.rc" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <Target Name="InstallLibrariesBeforeModuleScan" BeforeTargets="ComputeStdModulesCompileInputs;SetModuleDependencies" DependsOnTargets="VcpkgInstallManifestDependencies" Condition="'$(VcpkgEnabled)' == 'true'" />
+</Project>

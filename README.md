@@ -95,6 +95,6 @@ ctest --preset release
 
 ## Project Background
 
-This game was developed by [Spătaru Răzvan-Gabriel](https://github.com/RazvanSpataru05), [Șerbănescu Andrei](https://github.com/Andreiser12) and [Visa Antonio Valentin](https://github.com/AntonioVisan) as the project for **Modern C++ (MC)**, a 2nd year, 1st semester course at **Transilvania University of Brașov (UNITBV)**.
+This game was developed by [Spătaru Răzvan-Gabriel](https://github.com/RazvanSpataru05), [Șerbănescu Andrei](https://github.com/Andreiser12) and [Vișan Antonio-Valentin](https://github.com/AntonioVisan) as the project for **Modern C++ (MC)**, a 2nd year, 1st semester course at **Transilvania University of Brașov (UNITBV)**.
 
 The project is licensed under the [GNU General Public License v3.0](LICENSE).

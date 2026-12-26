@@ -7,6 +7,7 @@
 #include "TGUI/Backend/SFML-Graphics.hpp"
 #include <SFML/Audio.hpp>
 #include <stb_image.h>
+
 #include <mutex>
 #include <vector>
 #include <functional>
@@ -23,12 +24,12 @@ static inline int s_playerId{ -1 };
 
 namespace HostPanel
 {
-	tgui::ListBox::Ptr playersListBox{ nullptr };
-	tgui::Button::Ptr startButton{ nullptr };
-	tgui::Picture::Ptr s_backgroundPicture{ nullptr };
+	tgui::ListBox::Ptr playersListBox = nullptr;
+	tgui::Button::Ptr startButton = nullptr;
+	tgui::Picture::Ptr s_backgroundPicture = nullptr;
 
-	float s_animationTime{ 0.0f };
-	int s_currentFrame{ 0 };
+	float s_animationTime{};
+	int s_currentFrame{};
 
 	std::vector<RawFrameData> s_rawFrames;
 	std::vector<tgui::Texture> s_frames;
@@ -290,7 +291,7 @@ namespace HostPanel
 			return;
 		}
 
-		int processedCount{ 0 };
+		int processedCount{};
 		while (processedCount < limit && s_frames.size() < s_rawFrames.size())
 		{
 			size_t indexToLoad{ s_frames.size() };

@@ -1058,6 +1058,4 @@ namespace Utils
 		renderer->setThumbColor(tgui::Color(245, 240, 230));
 		renderer->setThumbColorHover(tgui::Color::White);
 	}
-
-
 }

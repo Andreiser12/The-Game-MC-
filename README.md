@@ -98,4 +98,6 @@ ctest --preset release
 
 This game was developed by [Spătaru Răzvan-Gabriel](https://github.com/RazvanSpataru05), [Șerbănescu Andrei](https://github.com/Andreiser12) and [Vișan Antonio-Valentin](https://github.com/AntonioVisan) as the project for **Modern C++ (MC)**, a 2nd year, 1st semester course at **Transilvania University of Brașov (UNITBV)**.
 
+The sounds are edited from public domain recordings: a [summer night](https://archive.org/details/aporee_61465_70804) by Flavien Gillié, a [campfire](https://archive.org/details/aporee_44529_50624) by byewokko, [guitar music](https://archive.org/details/komiku-animal-summer-music-camp) by Komiku, [kalimba samples](https://archive.org/details/kalimba-01-001) by Paisley Computer, [cards](https://archive.org/details/Red_Library_Foley_Props_4) and [knocks](https://archive.org/details/Red_Library_Doors) from the USC sound effects library, and [wood impacts](https://kenney.nl/assets/impact-sounds) by Kenney.
+
 The project is licensed under the [GNU General Public License v3.0](LICENSE).

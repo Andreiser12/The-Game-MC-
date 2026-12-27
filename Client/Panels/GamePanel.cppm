@@ -38,7 +38,7 @@ export struct PlayerSlotWidget
 export class GamePanel
 {
 public:
-	explicit GamePanel(tgui::Gui& gui, ApiClient& api, float musicVolume,
+	explicit GamePanel(tgui::Gui& gui, ApiClient& api, float musicVolume, float effectsVolume,
 		std::function<void()>&& onExit,
 		std::function<void()>&& onLocalPlayerLeft);
 
@@ -138,8 +138,5 @@ private:
 	sf::Sound m_timerSound;
 	sf::Sound m_ExitButtonSound;
 
-	int m_lastTimerSecond{ -1 };
-
-	float m_normalMusicVolume;
-	bool m_isMusicDimmed{ false };
+	bool m_hasWarned{ false };
 };

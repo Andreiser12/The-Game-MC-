@@ -37,13 +37,13 @@ MainMenuWindow::MainMenuWindow(sf::RenderWindow& window, ApiClient& api) :
 	if (m_bgMusic.openFromFile("assets/sounds/main_menu_sound.ogg"))
 	{
 		m_bgMusic.setLooping(true);
-		m_bgMusic.setVolume(50.0f);
+		m_bgMusic.setVolume(m_settings.backgroundVolume);
 		m_bgMusic.play();
 	}
 
 	if (m_clickBuffer.loadFromFile("assets/sounds/press_button_sound.wav"))
 	{
-		m_clickSound.setVolume(50.0f);
+		m_clickSound.setVolume(m_settings.effectsVolume);
 	}
 }
 
@@ -174,7 +174,7 @@ void MainMenuWindow::ApplySettings()
 		m_bgMusic.setVolume(m_settings.backgroundVolume * masterMult);
 	}
 
-	m_clickSound.setVolume(m_settings.buttonsVolume * masterMult);
+	m_clickSound.setVolume(m_settings.effectsVolume * masterMult);
 
 	const auto& resolution = SettingsState::Resolutions[m_settings.resolutionIndex];
 	m_window.create(
@@ -204,7 +204,7 @@ void MainMenuWindow::TransitionToGame()
 	m_hostPanel.reset();
 
 	m_apiClient.SetGameActive(true);
-	m_gamePanel = std::make_shared<GamePanel>(m_mainMenu, m_apiClient, m_bgMusic.getVolume(),
+	m_gamePanel = std::make_shared<GamePanel>(m_mainMenu, m_apiClient, m_bgMusic.getVolume(), m_clickSound.getVolume(),
 		[this]() { m_returnToMenu = true; },
 		[this]() {
 			m_clickSound.play();

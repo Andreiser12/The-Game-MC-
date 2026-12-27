@@ -318,7 +318,7 @@ namespace Utils
 
 		auto audioPage = tgui::Group::create({ "100%", "100%" });
 		AddVolume(audioPage, 270.0f, "Master", draft, &SettingsState::masterVolume);
-		AddVolume(audioPage, 360.0f, "Buttons", draft, &SettingsState::buttonsVolume);
+		AddVolume(audioPage, 360.0f, "Effects", draft, &SettingsState::effectsVolume);
 		AddVolume(audioPage, 450.0f, "Music", draft, &SettingsState::backgroundVolume);
 
 		auto tutorialPage = tgui::Group::create({ "100%", "100%" });

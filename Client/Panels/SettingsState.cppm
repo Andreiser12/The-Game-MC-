@@ -33,6 +33,6 @@ export struct SettingsState
 	bool fullscreen{ true };
 
 	float masterVolume{ 100.0f };
-	float buttonsVolume{ 100.0f };
-	float backgroundVolume{ 100.0f };
+	float effectsVolume{ 50.0f };
+	float backgroundVolume{ 50.0f };
 };

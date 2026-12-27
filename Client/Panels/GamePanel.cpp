@@ -46,7 +46,7 @@ static float GetTeammateCenterX(size_t index, size_t count)
 	return 960.0f + (index - middle) * spacings[std::min(count, spacings.size()) - 1u];
 }
 
-GamePanel::GamePanel(tgui::Gui& gui, ApiClient& api, float musicVolume,
+GamePanel::GamePanel(tgui::Gui& gui, ApiClient& api, float musicVolume, float effectsVolume,
 	std::function<void()>&& onExit, std::function<void()>&& onLocalPlayerLeft) :
 	m_gui{ gui },
 	m_apiClient{ api },
@@ -56,13 +56,12 @@ GamePanel::GamePanel(tgui::Gui& gui, ApiClient& api, float musicVolume,
 	m_uiSound{ m_clickBuffer },
 	m_cardSound{ m_cardFlipBuffer },
 	m_timerSound{ m_timerTickBuffer },
-	m_feedbackSound{ m_validMoveBuffer },
-	m_normalMusicVolume{ musicVolume }
+	m_feedbackSound{ m_validMoveBuffer }
 {
 	if (m_gameMusic.openFromFile("assets/sounds/game_panel_sound.ogg"))
 	{
 		m_gameMusic.setLooping(true);
-		m_gameMusic.setVolume(m_normalMusicVolume);
+		m_gameMusic.setVolume(musicVolume);
 		m_gameMusic.play();
 	}
 
@@ -80,6 +79,11 @@ GamePanel::GamePanel(tgui::Gui& gui, ApiClient& api, float musicVolume,
 	m_uiSound.setBuffer(m_clickBuffer);
 	m_cardSound.setBuffer(m_cardFlipBuffer);
 	m_timerSound.setBuffer(m_timerTickBuffer);
+
+	for (sf::Sound* sound : { &m_uiSound, &m_cardSound, &m_feedbackSound, &m_timerSound, &m_ExitButtonSound })
+	{
+		sound->setVolume(effectsVolume);
+	}
 
 	m_root = tgui::Group::create({ "100%", "100%" });
 	m_gui.add(m_root, "GameRoot");
@@ -399,41 +403,17 @@ void GamePanel::UpdateTimer()
 		m_timerLabel->getRenderer()->setTextColor(currentSeconds <= 10u ? kWarningText : Utils::kLightText);
 		m_sky->SetMoonlight(m_timeLeft / kTurnDuration);
 
-		if (currentSeconds <= 10u && currentSeconds >= 0u)
+		if (currentSeconds > 10u) m_hasWarned = false;
+		else if (!m_hasWarned)
 		{
-			if (!m_isMusicDimmed)
-			{
-				m_gameMusic.setVolume(m_normalMusicVolume / 5.0f);
-				m_isMusicDimmed = true;
-			}
-
-			if (currentSeconds != m_lastTimerSecond)
-			{
-				m_timerSound.setPitch(1.0f + (10 - currentSeconds) * 0.05f);
-				m_timerSound.play();
-				m_lastTimerSecond = currentSeconds;
-			}
-		}
-		else
-		{
-			m_lastTimerSecond = -1;
-			if (m_isMusicDimmed)
-			{
-				m_gameMusic.setVolume(m_normalMusicVolume);
-				m_isMusicDimmed = false;
-			}
+			m_timerSound.play();
+			m_hasWarned = true;
 		}
 	}
 	else
 	{
 		m_timerLabel->setText("");
 		m_sky->SetMoonlight(1.0f);
-
-		if (m_isMusicDimmed)
-		{
-			m_gameMusic.setVolume(m_normalMusicVolume);
-			m_isMusicDimmed = false;
-		}
 	}
 }
 

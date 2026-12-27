@@ -276,13 +276,16 @@ crow::response LobbyRoutes::FetchLobbyPlayers(const std::string& lobbyId)
 
 	crow::json::wvalue data;
 	crow::json::wvalue::list playersList;
+	crow::json::wvalue::list idsList;
 
 	const auto players = lobby->GetPlayers();
 	for (const auto& [playerId, player] : players)
 	{
 		playersList.emplace_back(player.username);
+		idsList.emplace_back(playerId);
 	}
 	data["players"] = std::move(playersList);
+	data["ids"] = std::move(idsList);
 
 	return crow::response(200, data);
 }
@@ -564,11 +567,13 @@ crow::response LobbyRoutes::GetPlayerStates(const std::string& lobbyId)
 	data["USERNAMES"] = crow::json::wvalue::list(states.size());
 	data["IS_IN_MATCH"] = crow::json::wvalue::list(states.size());
 	data["PLAYERIDS"] = crow::json::wvalue::list(states.size());
+	data["CARDS_COUNT"] = crow::json::wvalue::list(states.size());
 	for (size_t i = 0; i < states.size(); ++i)
 	{
 		data["PLAYERIDS"][i] = states[i].playerId;
 		data["USERNAMES"][i] = states[i].username;
 		data["IS_IN_MATCH"][i] = states[i].isInMatch;
+		data["CARDS_COUNT"][i] = static_cast<unsigned>(states[i].cardsCount);
 	}
 	return crow::response(200, data);
 }

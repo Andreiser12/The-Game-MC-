@@ -276,13 +276,16 @@ std::optional<std::vector<PlayerState>> ApiClient::GetPlayerStates() const
 	if (response.error || response.status_code != 200) return std::nullopt;
 
 	auto json = crow::json::load(response.text);
-	if (!json || !json.has("PLAYERIDS") || !json.has("USERNAMES") || !json.has("IS_IN_MATCH")) return std::nullopt;
+	if (!json || !json.has("PLAYERIDS") || !json.has("USERNAMES") || !json.has("IS_IN_MATCH")
+		|| !json.has("CARDS_COUNT")) return std::nullopt;
 
 	const auto& ids = json["PLAYERIDS"];
 	const auto& usernames = json["USERNAMES"];
 	const auto& isInMatch = json["IS_IN_MATCH"];
+	const auto& cardsCount = json["CARDS_COUNT"];
 
-	if (ids.size() != usernames.size() || usernames.size() != isInMatch.size()) return std::nullopt;
+	if (ids.size() != usernames.size() || usernames.size() != isInMatch.size()
+		|| isInMatch.size() != cardsCount.size()) return std::nullopt;
 
 	std::vector<PlayerState> playerStates;
 	playerStates.reserve(usernames.size());
@@ -292,7 +295,8 @@ std::optional<std::vector<PlayerState>> ApiClient::GetPlayerStates() const
 			PlayerState{
 				static_cast<unsigned>(ids[i].i()),
 				usernames[i].s(),
-				isInMatch[i].b()
+				isInMatch[i].b(),
+				static_cast<size_t>(cardsCount[i].u())
 			}
 		);
 	}
@@ -563,7 +567,6 @@ bool ApiClient::DownloadAvatar(unsigned playerId, const std::string& localPath)
 	return true;
 }
 
-
 bool ApiClient::UpdateAvatar(const std::string& imagePath)
 {
 	unsigned playerId;
@@ -575,6 +578,7 @@ bool ApiClient::UpdateAvatar(const std::string& imagePath)
 
 	std::ifstream file(imagePath, std::ios::binary);
 	if (!file.is_open()) return false;
+
 	std::string buffer{ std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>() };
 	if (buffer.empty()) return false;
 
@@ -589,20 +593,21 @@ bool ApiClient::UpdateAvatar(const std::string& imagePath)
 	return response.status_code == 200;
 }
 
-std::vector<std::string> ApiClient::GetLobbyPlayers(const std::string& lobbyId) const
+std::vector<LobbyPlayer> ApiClient::GetLobbyPlayers(const std::string& lobbyId) const
 {
 	const std::string url = m_serverURL + "/lobby/" + lobbyId + "/players";
 	cpr::Response response = cpr::Get(cpr::Url{ url }, kTimeout);
 
-	std::vector<std::string> players;
+	std::vector<LobbyPlayer> players;
 	if (response.error || response.status_code != 200) return players;
 
 	auto json = crow::json::load(response.text);
-	if (!json || !json.has("players")) return players;
+	if (!json || !json.has("players") || !json.has("ids")
+		|| json["players"].size() != json["ids"].size()) return players;
 
-	for (const auto& player : json["players"])
+	for (size_t i = 0; i < json["players"].size(); ++i)
 	{
-		players.emplace_back(player.s());
+		players.emplace_back(static_cast<unsigned>(json["ids"][i].u()), json["players"][i].s());
 	}
 	return players;
 }
@@ -940,9 +945,12 @@ void ApiClient::StartNetworkLoop()
 				if (now - lastGameResult >= std::chrono::seconds(1))
 				{
 					auto result = GetGameResult(lobbyId);
+					std::optional<std::vector<DeckState>> finalDecks;
+					if (result && result.value() != GameResult::Ongoing) finalDecks = GetDecksState();
 					{
 						std::lock_guard<std::mutex> lk(m_cacheMutex);
 						m_cachedGameResult = result;
+						if (finalDecks) m_cachedDecks = finalDecks;
 					}
 					lastGameResult = now;
 				}
@@ -970,7 +978,7 @@ void ApiClient::StopNetworkLoop()
 	}
 }
 
-std::vector<std::string> ApiClient::SnapshotPlayers() const
+std::vector<LobbyPlayer> ApiClient::SnapshotPlayers() const
 {
 	std::lock_guard<std::mutex> lk(m_cacheMutex);
 	return m_cachedPlayers;

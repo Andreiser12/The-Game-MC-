@@ -1,6 +1,5 @@
 #include <string>
 #include <vector>
-#include <thread>
 #include <memory>
 #include <stdexcept>
 #include <optional>
@@ -15,8 +14,6 @@ import LoginWindow;
 import RegisterWindow;
 import MainMenuWindow;
 import ConnectionFailedWindow;
-import HostPanel;
-import Utils;
 
 static inline constexpr uint16_t LOGIN_WIDTH{ 640u };
 static inline constexpr uint16_t LOGIN_HEIGHT{ 480u };
@@ -73,10 +70,6 @@ static int RunClient()
 	LoginWindow _login(loginWindow, api);
 	RegisterWindow _register(loginWindow, api);
 
-	std::thread backgroundLoader([]() {
-		HostPanel::LoadGifDataAsync();
-		});
-
 	while (loginWindow.isOpen())
 	{
 		std::optional<sf::Event> eventOpt;
@@ -111,8 +104,6 @@ static int RunClient()
 		loginWindow.display();
 	}
 
-	if (backgroundLoader.joinable()) backgroundLoader.join();
-
 	if (_login.GetLoggedState() || _register.GetRegisteredState())
 	{
 		sf::VideoMode menuMode = sf::VideoMode::getDesktopMode();
@@ -125,12 +116,8 @@ static int RunClient()
 		api.StartNetworkLoop();
 		MainMenuWindow _menu(menuWindow, api);
 
-		sf::Clock animationClock;
-
 		while (menuWindow.isOpen())
 		{
-			float deltaTime{ animationClock.restart().asSeconds() };
-
 			std::optional<sf::Event> eventOpt;
 			while ((eventOpt = menuWindow.pollEvent()))
 			{
@@ -145,12 +132,6 @@ static int RunClient()
 				}
 			}
 
-			if (HostPanel::GetPlayersListBox())
-			{
-				HostPanel::RefreshPlayersList(api);
-				HostPanel::UpdateStartButton();
-				HostPanel::UpdateBackground(deltaTime);
-			}
 			_menu.Update();
 			_menu.Draw();
 			menuWindow.display();

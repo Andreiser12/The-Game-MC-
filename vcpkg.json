@@ -7,7 +7,6 @@
     "crow",
     "sfml",
     "sqlite-orm",
-    "stb",
     "tgui"
   ]
 }

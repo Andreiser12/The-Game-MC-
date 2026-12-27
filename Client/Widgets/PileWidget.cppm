@@ -1,5 +1,4 @@
 module;
-#include <memory>
 #include <TGUI/TGUI.hpp>
 
 export module PileWidget;
@@ -7,7 +6,7 @@ export module PileWidget;
 export class PileWidget
 {
 public:
-	explicit PileWidget() noexcept;
+	explicit PileWidget();
 
 	PileWidget(const PileWidget&) = delete;
 	PileWidget& operator= (const PileWidget&) = delete;
@@ -15,12 +14,9 @@ public:
 	PileWidget& operator = (PileWidget&&) = delete;
 
 	[[nodiscard]] tgui::Panel::Ptr GetPilePanel() const noexcept;
-	void UpdatePile(int cardCount) noexcept;
-
-public:
-	static inline constexpr uint8_t kPileSize{ 50u };
+	void UpdatePile(int cardCount);
 
 private:
 	tgui::Panel::Ptr m_pilePanel;
 	int m_lastCardCount{ -1 };
-};
+};

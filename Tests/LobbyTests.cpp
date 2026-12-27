@@ -43,6 +43,18 @@ namespace TheGameTests
 			Assert::IsFalse(lobby.PlayCard(currentId, missingCard, 0));
 			Assert::AreEqual(cards.size(), lobby.GetPlayerCards(currentId)->size());
 		}
+		TEST_METHOD(Lobby_GetPlayerStates_ReportsCardsLeftInHand)
+		{
+			Lobby lobby{ "ABC123", 1u, "Alice" };
+			const unsigned currentId{ StartMatch(lobby) };
+			const auto cards = lobby.GetPlayerCards(currentId).value();
+			Assert::IsTrue(lobby.PlayCard(currentId, cards.front(), 0));
+
+			for (const auto& state : lobby.GetPlayerStates().value())
+			{
+				Assert::AreEqual(state.playerId == currentId ? cards.size() - 1u : cards.size(), state.cardsCount);
+			}
+		}
 		TEST_METHOD(Lobby_PlayCard_RejectsInvalidDeck)
 		{
 			Lobby lobby{ "ABC123", 1u, "Alice" };

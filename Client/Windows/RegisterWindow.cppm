@@ -28,7 +28,7 @@ public:
 	void Draw() override;
 	void GoToLogin();
 
-	void CheckRegister(const std::string& usernameEntered);
+	void CheckRegister();
 	bool GetRegisteredState() const noexcept;
 
 private:
@@ -36,8 +36,7 @@ private:
 
 private:
 	tgui::Gui m_register;
-	tgui::Picture::Ptr m_background;
-	tgui::Picture::Ptr m_gameTitle;
+	Utils::UsernameForm m_form;
 	bool m_isRegistered{ false };
 	ApiClient& m_apiClient;
 

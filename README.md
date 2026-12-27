@@ -12,7 +12,7 @@ The deck holds the cards from 2 to 99. Two of the piles go up from 1 and the oth
 
 ![Piles highlighted while a card is dragged](media/images/pile_highlight.png)
 
-*Dragging the 2. Green piles accept the card, the purple one accepts it as a backwards trick (2 on 12), and the gray one refuses it.*
+*Dragging the 99. Piles with a gold frame accept the card, the blue one accepts it as a backwards trick (99 on 89), and the darkened one refuses it.*
 
 The project has three parts: the client, the server and the AI. The **server** holds the real state of every match and exposes it as a REST API built with **Crow**. A client only asks for a move. The server checks that it is the player's turn, that the card is in their hand and that the pile accepts it. After each move it also searches every order in which the current player could place the cards they still owe, and the match is lost when none works.
 
@@ -22,13 +22,14 @@ Each turn lasts 60 seconds. When the time is up, **AssistantAI**, a separate DLL
 
 Players may talk in the chat, but the rules forbid telling the exact number on a card, so the server replaces card numbers with `***` before a message reaches anyone.
 
-Accounts, statistics and avatar paths are stored in **SQLite** through sqlite_orm. The code is split into **C++20 modules**, and the rules, the lobby, the sessions and the AI are covered by 51 unit tests.
+Accounts, statistics and avatar paths are stored in **SQLite** through sqlite_orm. The code is split into **C++20 modules**, and the rules, the lobby, the sessions and the AI are covered by 52 unit tests.
 
 ## Key Features
 
-* Lobbies for two to five players, joined with a six character code;
+* Lobbies for two to five players, joined with a six character code that is copied with one click;
 * Cards placed by drag and drop, with the piles that accept them highlighted;
 * A 60 second turn timer, with the AI playing for whoever runs out of time;
+* A night sky that lights one star for each card placed;
 * In-game chat that hides card numbers;
 * Matches that go on when a player leaves or loses connection, as long as two are left;
 * Player profile with avatar, games played, games won, hours played and a performance score;

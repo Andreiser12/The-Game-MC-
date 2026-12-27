@@ -1,310 +1,243 @@
 ﻿module;
-#define STB_IMAGE_IMPLEMENTATION
-#define STBI_ONLY_GIF
-
-#include "SFML/Graphics.hpp"
-#include "TGUI/TGUI.hpp"
-#include "TGUI/Backend/SFML-Graphics.hpp"
-#include <SFML/Audio.hpp>
-#include <stb_image.h>
-
-#include <mutex>
+#include <algorithm>
+#include <array>
+#include <memory>
+#include <string>
+#include <utility>
 #include <vector>
-#include <functional>
-#include <stdexcept>
-#include <fstream>
+
+#include <SFML/Audio.hpp>
+#include <SFML/Graphics.hpp>
+#include <TGUI/TGUI.hpp>
+#include <TGUI/Backend/SFML-Graphics.hpp>
 
 module HostPanel;
 
-static constexpr uint8_t kMinPlayers{ 2u };
-static const float kFrameDuration{ 0.08f };
-static const int kTextureLimit{ 1 };
-static inline int s_hostId{ -1 };
-static inline int s_playerId{ -1 };
+import Artwork;
+import Utils;
 
-namespace HostPanel
+static constexpr size_t kMinPlayers{ 2u };
+static constexpr size_t kMaxPlayers{ 5u };
+static constexpr uint8_t kMaxNameLength{ 15u };
+static constexpr float kFirstSeatX{ 435.0f };
+static constexpr float kSeatSpacing{ 350.0f };
+static constexpr float kSeatY{ 246.0f };
+static constexpr float kAvatarSize{ 112.0f };
+static const sf::Time kCopiedDuration{ sf::seconds(2.0f) };
+
+static const std::vector<Constellation> kPlayerStars{
+	{ { 610.f, 60.f }, { 775.f, 142.f }, { 950.f, 58.f }, { 1130.f, 138.f }, { 1310.f, 46.f } }
+};
+
+HostPanel::HostPanel(tgui::Gui& gui, ApiClient& api, sf::Sound& clickSound) :
+	m_gui{ gui },
+	m_apiClient{ api },
+	m_clickSound{ clickSound }
 {
-	tgui::ListBox::Ptr playersListBox = nullptr;
-	tgui::Button::Ptr startButton = nullptr;
-	tgui::Picture::Ptr s_backgroundPicture = nullptr;
+	m_copyClock.reset();
 
-	float s_animationTime{};
-	int s_currentFrame{};
+	const std::string lobbyId{ m_apiClient.GetLobbyId() };
+	const auto info = m_apiClient.GetLobbyInfo(lobbyId);
+	if (info && info->has("host_id")) m_hostId = static_cast<unsigned>((*info)["host_id"].i());
 
-	std::vector<RawFrameData> s_rawFrames;
-	std::vector<tgui::Texture> s_frames;
-	std::mutex s_framesMutex;
+	m_root = tgui::Group::create({ "100%", "100%" });
+	m_gui.add(m_root);
+	CreateTable();
+	CreateSeats();
+	CreateCodePaper();
+	CreateControls();
+	RefreshPlayers(m_apiClient.GetLobbyPlayers(lobbyId));
 
-	std::vector<uint8_t> ReadFileToBuffer(const std::string& filename)
+	m_apiClient.StopNetworkLoop();
+	m_apiClient.ResetMatchState();
+	m_apiClient.StartNetworkLoop();
+}
+
+HostPanel::~HostPanel()
+{
+	m_gui.remove(m_root);
+}
+
+LobbyAction HostPanel::Update()
+{
+	if (m_copyClock.getElapsedTime() > kCopiedDuration)
 	{
-		std::ifstream file(filename, std::ios::binary | std::ios::ate);
-		if (!file) return {};
+		m_copyButton->setText("Copy code");
+		m_copyClock.reset();
+	}
+	RefreshPlayers(m_apiClient.SnapshotPlayers());
+	m_sky->Render();
+	return std::exchange(m_action, LobbyAction::None);
+}
 
-		std::streamsize size = file.tellg();
-		file.seekg(0, std::ios::beg);
+void HostPanel::CreateTable()
+{
+	auto background = tgui::Picture::create("assets/images/menu/background.jpg");
+	background->setSize({ "100%", "100%" });
+	m_root->add(background);
 
-		std::vector<uint8_t> buffer(size);
-		if (file.read(reinterpret_cast<char*>(buffer.data()), size)) {
-			return buffer;
-		}
-		return {};
+	m_sky = std::make_unique<SkyWidget>(kPlayerStars, 1.8f);
+	m_root->add(m_sky->GetCanvas());
+
+	constexpr std::array<float, 4> rotations{ -9.0f, -2.0f, -6.0f, -4.0f };
+	for (size_t i = 0; i < rotations.size(); ++i)
+	{
+		auto card = Artwork::CreateCard(Artwork::CardBack(), 168.0f);
+		card->setPosition(300.0f + i * 2.0f, 640.0f - i * 3.0f);
+		card->setRotation(rotations[i]);
+		m_root->add(card);
+	}
+}
+
+void HostPanel::CreateSeats()
+{
+	for (size_t i = 0; i < m_seats.size(); ++i)
+	{
+		auto& seat = m_seats[i];
+		const float centerX{ kFirstSeatX + i * kSeatSpacing };
+
+		seat.emptyPlace = tgui::Panel::create({ kAvatarSize, kAvatarSize });
+		seat.emptyPlace->setPosition(centerX, kSeatY);
+		seat.emptyPlace->setOrigin(0.5f, 0.5f);
+		seat.emptyPlace->getRenderer()->setBackgroundColor(tgui::Color(10, 16, 58, 150));
+		seat.emptyPlace->getRenderer()->setBorders(3);
+		seat.emptyPlace->getRenderer()->setBorderColor(tgui::Color(169, 179, 230, 130));
+		seat.emptyPlace->getRenderer()->setRoundedBorderRadius(kAvatarSize / 2.0f);
+		m_root->add(seat.emptyPlace);
+
+		seat.nameLabel = Utils::CreateLabel({ centerX, 352.0f }, 28, Utils::kMutedText);
+		seat.roleLabel = Utils::CreateBodyLabel({ centerX, 384.0f }, 20, Utils::kMutedText);
+		m_root->add(seat.nameLabel);
+		m_root->add(seat.roleLabel);
+		ClearSeat(seat);
 	}
 
-	tgui::Panel::Ptr HostPanel::Create(tgui::Gui& gui,
-		ApiClient& apiClient,
-		sf::Sound& btnSound,
-		const std::string& lobbyId,
-		std::function<bool(ApiClient&)>&& onLeave,
-		std::function<bool(ApiClient&)>&& onStart)
+	auto avatar = Utils::CreateAvatar(m_apiClient, m_apiClient.GetPlayerId(), 58.0f);
+	avatar->setPosition(1580, 798);
+	m_root->add(avatar);
+
+	auto nameLabel = Utils::CreateLabel({ 1622.0f, 798.0f }, 30, Utils::kLightText,
+		Utils::TruncateText(m_apiClient.GetUsername(), kMaxNameLength));
+	nameLabel->setOrigin(0.0f, 0.5f);
+	m_root->add(nameLabel);
+}
+
+void HostPanel::CreateCodePaper()
+{
+	auto paper = tgui::Group::create({ 640, 360 });
+	paper->setPosition(960, 620);
+	paper->setOrigin(0.5f, 0.5f);
+	m_root->add(paper);
+
+	auto picture = tgui::Picture::create("assets/images/match/resultPaper.png");
+	picture->setSize({ "100%", "100%" });
+	paper->add(picture);
+
+	paper->add(Utils::CreateBodyLabel({ 320.0f, 70.0f }, 26, Utils::kMutedInk, "Lobby code"));
+	paper->add(Utils::CreateBodyLabel({ 320.0f, 150.0f }, 84, Utils::kInk, m_apiClient.GetLobbyId()));
+
+	m_copyButton = tgui::Button::create("Copy code");
+	m_copyButton->setSize(280, 80);
+	m_copyButton->setPosition(320, 266);
+	m_copyButton->setOrigin(0.5f, 0.5f);
+	Utils::StylePlankButton(m_copyButton, 28);
+	m_copyButton->onPress([this, lobbyId = m_apiClient.GetLobbyId()]()
+		{
+			m_clickSound.play();
+			tgui::getBackend()->setClipboard(lobbyId);
+			m_copyButton->setText("Copied!");
+			m_copyClock.restart();
+		});
+	paper->add(m_copyButton);
+}
+
+void HostPanel::CreateControls()
+{
+	auto leaveButton = tgui::Button::create("Leave");
+	leaveButton->setPosition(40, 34);
+	leaveButton->setSize(172, 56);
+	Utils::StylePlankButton(leaveButton, 23);
+	leaveButton->onPress([this]()
+		{
+			m_clickSound.play();
+			m_action = LobbyAction::Leave;
+		});
+	m_root->add(leaveButton);
+
+	m_countLabel = Utils::CreateBodyLabel({ 126.0f, 116.0f }, 21, Utils::kLightText);
+	m_root->add(m_countLabel);
+
+	m_statusLabel = Utils::CreateBodyLabel({ 1665.0f, 866.0f }, 24, Utils::kLightText);
+	m_root->add(m_statusLabel);
+
+	m_startButton = tgui::Button::create("Start match");
+	m_startButton->setPosition(1520, 906);
+	m_startButton->setSize(290, 88);
+	m_startButton->setVisible(m_hostId == m_apiClient.GetPlayerId());
+	Utils::StylePlankButton(m_startButton, 30);
+	m_startButton->onPress([this]()
+		{
+			m_clickSound.play();
+			m_action = LobbyAction::Start;
+		});
+	m_root->add(m_startButton);
+}
+
+void HostPanel::RefreshPlayers(const std::vector<LobbyPlayer>& players)
+{
+	if (players.empty() || players == m_players) return;
+	m_players = players;
+
+	for (auto& seat : m_seats)
 	{
-		if (s_frames.empty() && !s_rawFrames.empty())
+		if (seat.playerId != 0u && std::ranges::count(players, seat.playerId, &LobbyPlayer::playerId) == 0)
 		{
-			GenerateTextures(kTextureLimit);
-		}
-
-		if (!s_frames.empty())
-		{
-			s_backgroundPicture = tgui::Picture::create(s_frames[0]);
-		}
-		else
-		{
-			s_backgroundPicture = tgui::Picture::create("assets/images/hostPanelBackground.jpeg");
-		}
-		s_backgroundPicture->setSize("100%", "100%");
-
-		auto panel = tgui::Panel::create({ "40%", "40%" });
-		panel->setPosition("50%", "50%");
-		panel->setOrigin(0.5f, 0.5f);
-		panel->getRenderer()->setBorders(2);
-		panel->getRenderer()->setBorderColor(tgui::Color::Black);
-		panel->setWidgetName("HostPanel");
-
-		auto lobbyIdLabel = tgui::Label::create("Lobby ID: " + lobbyId);
-		lobbyIdLabel->setSize("30%", "10%");
-		lobbyIdLabel->setPosition("70%", "0%");
-		lobbyIdLabel->getRenderer()->setFont("assets/fonts/Sanchez-Regular.ttf");
-		lobbyIdLabel->getRenderer()->setBorders(1);
-		lobbyIdLabel->getRenderer()->setBorderColor(tgui::Color::Black);
-		lobbyIdLabel->getRenderer()->setBackgroundColor(tgui::Color(128, 128, 128));
-		lobbyIdLabel->getRenderer()->setTextColor(tgui::Color::White);
-		lobbyIdLabel->getRenderer()->setOpacity(0.7f);
-		lobbyIdLabel->getRenderer()->setTextSize(20);
-
-		playersListBox = tgui::ListBox::create();
-		playersListBox->getRenderer()->setFont("assets/fonts/Sanchez-Regular.ttf");
-		playersListBox->setSize({ "20%", "30%" });
-		playersListBox->setPosition("0%", "0%");
-		playersListBox->getRenderer()->setTextSize(20);
-		playersListBox->getRenderer()->setBackgroundColor(tgui::Color(30, 35, 45));
-		playersListBox->getRenderer()->setTextColor(tgui::Color(220, 220, 230));
-		playersListBox->getRenderer()->setTextColorHover(tgui::Color(255, 255, 255));
-		playersListBox->getRenderer()->setBackgroundColorHover(tgui::Color(50, 60, 80));
-		playersListBox->getRenderer()->setSelectedBackgroundColor(tgui::Color(70, 130, 180));
-		playersListBox->getRenderer()->setSelectedTextColor(tgui::Color(255, 255, 255));
-
-		playersListBox->getRenderer()->setBorderColor(tgui::Color(70, 130, 180));
-		playersListBox->getRenderer()->setBorders(2);
-		playersListBox->getRenderer()->setOpacity(0.7f);
-		playersListBox->getRenderer()->setPadding({ 10, 5, 10, 5 });
-
-		for (const auto& username : apiClient.SnapshotPlayers())
-		{
-			playersListBox->addItem(username);
-		}
-
-		auto info = apiClient.GetLobbyInfo(lobbyId);
-		if (info)
-		{
-			if (info->has("host_id"))
-			{
-				s_hostId = static_cast<unsigned>((*info)["host_id"].i());
-			}
-		}
-		s_playerId = apiClient.GetPlayerId();
-
-		apiClient.StopNetworkLoop();
-		apiClient.ResetMatchState();
-		apiClient.StartNetworkLoop();
-		auto leaveButton = tgui::Button::create("Leave Lobby");
-		leaveButton->setSize({ "22.5%", "12.5%" });
-		leaveButton->setPosition("3.5%", "82%");
-		leaveButton->getRenderer()->setFont("assets/fonts/Sanchez-Regular.ttf");
-		leaveButton->getRenderer()->setTextSize(20);
-		leaveButton->getRenderer()->setTextColor(tgui::Color::White);
-		leaveButton->getRenderer()->setBackgroundColor(tgui::Color(90, 90, 90));
-		leaveButton->getRenderer()->setBackgroundColorHover(tgui::Color(120, 120, 120));
-		leaveButton->getRenderer()->setBackgroundColorDown(tgui::Color(70, 70, 70));
-		leaveButton->getRenderer()->setBorderColor(tgui::Color(40, 40, 40));
-		leaveButton->getRenderer()->setBorders(1);
-		leaveButton->getRenderer()->setOpacity(0.85f);
-		leaveButton->onPress([&apiClient, &btnSound, onLeave, panel]()
-			{
-				btnSound.play();
-				apiClient.StopNetworkLoop();
-				playersListBox = nullptr;
-				startButton = nullptr;
-				if (onLeave && onLeave(apiClient)) panel->setVisible(false);
-				apiClient.StartNetworkLoop();
-			});
-
-		auto startButtonLocal = tgui::Button::create("Start Match");
-		startButtonLocal->setSize({ "22.5%", "12.5%" });
-		startButtonLocal->setPosition("74%", "82%");
-		startButtonLocal->getRenderer()->setFont("assets/fonts/Sanchez-Regular.ttf");
-		startButtonLocal->getRenderer()->setTextSize(20);
-		startButtonLocal->getRenderer()->setTextColor(tgui::Color::White);
-		startButtonLocal->getRenderer()->setBackgroundColor(tgui::Color(60, 120, 90));
-		startButtonLocal->getRenderer()->setBackgroundColorHover(tgui::Color(80, 150, 115));
-		startButtonLocal->getRenderer()->setBackgroundColorDown(tgui::Color(45, 95, 70));
-		startButtonLocal->getRenderer()->setBorderColor(tgui::Color(30, 60, 50));
-		startButtonLocal->getRenderer()->setBackgroundColorDisabled(tgui::Color(60, 80, 75));
-		startButtonLocal->getRenderer()->setTextColorDisabled(tgui::Color(170, 170, 170));
-		startButtonLocal->getRenderer()->setBorderColorDisabled(tgui::Color(50, 70, 65));
-		startButtonLocal->getRenderer()->setBorders(1);
-		startButtonLocal->getRenderer()->setOpacity(0.85f);
-		startButton = startButtonLocal;
-
-		bool isHost{ (s_playerId != 0 && s_hostId != 0 && s_playerId == s_hostId) };
-		bool enoughPlayers{ apiClient.SnapshotPlayers().size() >= kMinPlayers };
-		startButton->setVisible(isHost);
-		startButton->setEnabled(isHost && enoughPlayers);
-		startButton->onPress([onStart, &apiClient, &btnSound]()
-			{
-				btnSound.play();
-				if (onStart) onStart(apiClient);
-			});
-
-		panel->add(leaveButton);
-		panel->add(startButton);
-		panel->add(lobbyIdLabel);
-		panel->add(playersListBox);
-		panel->add(s_backgroundPicture);
-		s_backgroundPicture->moveToBack();
-		return panel;
-	}
-
-	void HostPanel::RefreshPlayersList(ApiClient& apiClient)
-	{
-		static std::vector<std::string> lastPlayers;
-		auto playersCopy = apiClient.SnapshotPlayers();
-
-		if (lastPlayers == playersCopy) return;
-
-		lastPlayers = playersCopy;
-		if (playersListBox)
-		{
-			playersListBox->removeAllItems();
-			for (const auto& username : playersCopy)
-			{
-				playersListBox->addItem(username);
-			}
+			ClearSeat(seat);
 		}
 	}
 
-	void HostPanel::UpdateStartButton()
+	std::string hostName;
+	for (const auto& player : players)
 	{
-		if (!startButton || !playersListBox) return;
+		if (player.playerId == m_hostId) hostName = player.username;
+		if (player.playerId == m_apiClient.GetPlayerId()
+			|| std::ranges::count(m_seats, player.playerId, &Seat::playerId) > 0) continue;
 
-		bool isHost{ (s_hostId == s_playerId) };
-		bool enoughPlayers{ (playersListBox->getItemCount() >= kMinPlayers) };
-		startButton->setVisible(isHost);
-		startButton->setEnabled(isHost && enoughPlayers);
+		const auto freeSeat = std::ranges::find(m_seats, 0u, &Seat::playerId);
+		if (freeSeat != m_seats.end()) FillSeat(*freeSeat, player);
 	}
 
-	tgui::ListBox::Ptr GetPlayersListBox()
+	m_sky->SetLitStars(players.size());
+	m_countLabel->setText(std::to_string(players.size()) + " of " + std::to_string(kMaxPlayers) + " players");
+
+	const bool hasEnoughPlayers{ players.size() >= kMinPlayers };
+	m_startButton->setEnabled(hasEnoughPlayers);
+	if (m_hostId != m_apiClient.GetPlayerId())
 	{
-		return playersListBox;
+		m_statusLabel->setText("Waiting for " + Utils::TruncateText(hostName, kMaxNameLength) + " to start");
 	}
+	else m_statusLabel->setText(hasEnoughPlayers ? "Everyone here?" : "Waiting for players");
+}
 
-	void HostPanel::UpdateBackground(float deltaTime)
-	{
-		GenerateTextures(kTextureLimit);
-		if (s_frames.empty() || !s_backgroundPicture) return;
+void HostPanel::FillSeat(Seat& seat, const LobbyPlayer& player)
+{
+	seat.playerId = player.playerId;
+	seat.avatar = Utils::CreateAvatar(m_apiClient, player.playerId, kAvatarSize);
+	seat.avatar->setPosition(seat.emptyPlace->getPosition());
+	m_root->add(seat.avatar);
 
-		s_animationTime += deltaTime;
+	seat.emptyPlace->setVisible(false);
+	seat.nameLabel->setText(Utils::TruncateText(player.username, kMaxNameLength));
+	seat.nameLabel->getRenderer()->setTextColor(Utils::kLightText);
+	seat.roleLabel->setText(player.playerId == m_hostId ? "Host" : "");
+}
 
-		while (s_animationTime >= kFrameDuration)
-		{
-			s_animationTime -= kFrameDuration;
-			s_currentFrame = (s_currentFrame + 1) % s_frames.size();
-		}
-		s_backgroundPicture->getRenderer()->setTexture(s_frames[s_currentFrame]);
-	}
-
-	void HostPanel::LoadGifDataAsync()
-	{
-		{
-			std::lock_guard<std::mutex> lock(s_framesMutex);
-			if (!s_frames.empty() || !s_rawFrames.empty()) return;
-		}
-
-		std::vector<uint8_t> fileBuffer = ReadFileToBuffer("assets/gif/gif_animation.gif");
-		if (fileBuffer.empty()) return;
-
-		int* delays{ nullptr };
-		int x{ 0 }, y{ 0 }, frames{ 0 }, comp{ 0 };
-
-		stbi_uc* data = stbi_load_gif_from_memory(
-			fileBuffer.data(),
-			static_cast<int>(fileBuffer.size()),
-			&delays, &x, &y, &frames, &comp, 4
-		);
-
-		if (!data) return;
-
-		std::vector<RawFrameData> tempFrames;
-		tempFrames.reserve(frames);
-
-		size_t frameSize{ static_cast<size_t>(x) * y * 4 };
-
-		for (int i = 0; i < frames; ++i) {
-			RawFrameData rawFrame;
-			rawFrame.width = static_cast<unsigned>(x);
-			rawFrame.height = static_cast<unsigned>(y);
-			rawFrame.pixels.resize(frameSize);
-
-			stbi_uc* currentFrameSource = data + (i * frameSize);
-			std::copy(currentFrameSource, currentFrameSource + frameSize, rawFrame.pixels.begin());
-			tempFrames.emplace_back(std::move(rawFrame));
-		}
-
-		stbi_image_free(data);
-		if (delays) STBI_FREE(delays);
-
-		{
-			std::lock_guard<std::mutex> lock(s_framesMutex);
-			s_rawFrames = std::move(tempFrames);
-		}
-	}
-
-	void HostPanel::GenerateTextures(int limit)
-	{
-		std::lock_guard<std::mutex> lock(s_framesMutex);
-
-		if (s_rawFrames.empty()) return;
-
-		if (s_frames.size() >= s_rawFrames.size())
-		{
-			if (!s_rawFrames.empty()) {
-				s_rawFrames.clear();
-			}
-			return;
-		}
-
-		int processedCount{};
-		while (processedCount < limit && s_frames.size() < s_rawFrames.size())
-		{
-			size_t indexToLoad{ s_frames.size() };
-			RawFrameData& raw{ s_rawFrames[indexToLoad] };
-
-			tgui::Texture tguiTex;
-			tguiTex.loadFromPixelData(
-				{ raw.width, raw.height },
-				raw.pixels.data()
-			);
-			s_frames.emplace_back(tguiTex);
-			std::vector<uint8_t>().swap(raw.pixels);
-			processedCount++;
-		}
-	}
+void HostPanel::ClearSeat(Seat& seat)
+{
+	if (seat.avatar) m_root->remove(seat.avatar);
+	seat.avatar = nullptr;
+	seat.playerId = 0u;
+	seat.emptyPlace->setVisible(true);
+	seat.nameLabel->setText("");
+	seat.roleLabel->setText("Empty seat");
 }

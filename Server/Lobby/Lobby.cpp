@@ -366,7 +366,8 @@ std::optional<std::vector<PlayerState>> Lobby::GetPlayerStates() const
 			PlayerState{
 				.playerId = playerId,
 				.username = playerInfo.username,
-				.isInMatch = playerInfo.isConnected && m_table->HasPlayer(playerId)
+				.isInMatch = playerInfo.isConnected && m_table->HasPlayer(playerId),
+				.cardsCount = m_table->HasPlayer(playerId) ? m_table->GetPlayer(playerId).GetCardsCount() : 0u
 			});
 	}
 	return states;

@@ -2,7 +2,6 @@ find_package(cpr CONFIG REQUIRED)
 find_package(Crow CONFIG REQUIRED)
 find_package(SFML 3 CONFIG REQUIRED COMPONENTS Graphics Audio)
 find_package(TGUI CONFIG REQUIRED)
-find_path(STB_INCLUDE_DIR stb_image.h REQUIRED)
 
 add_executable(Client WIN32
 	main.cpp
@@ -10,9 +9,11 @@ add_executable(Client WIN32
 	Panels/GamePanel.cpp
 	Panels/HostPanel.cpp
 	Panels/Utils.cpp
+	Widgets/Artwork.cpp
 	Widgets/CardWidget.cpp
 	Widgets/DeckWidget.cpp
 	Widgets/PileWidget.cpp
+	Widgets/SkyWidget.cpp
 	Windows/ConnectionFailedWindow.cpp
 	Windows/LoginWindow.cpp
 	Windows/MainMenuWindow.cpp
@@ -28,9 +29,11 @@ target_sources(Client
 		Panels/HostPanel.cppm
 		Panels/SettingsState.cppm
 		Panels/Utils.cppm
+		Widgets/Artwork.cppm
 		Widgets/CardWidget.cppm
 		Widgets/DeckWidget.cppm
 		Widgets/PileWidget.cppm
+		Widgets/SkyWidget.cppm
 		Windows/ConnectionFailedWindow.cppm
 		Windows/IWindow.cppm
 		Windows/LoginWindow.cppm
@@ -39,7 +42,6 @@ target_sources(Client
 )
 
 set_target_properties(Client PROPERTIES OUTPUT_NAME TheGame)
-target_include_directories(Client PRIVATE ${STB_INCLUDE_DIR})
 target_link_libraries(Client PRIVATE cpr::cpr Crow::Crow SFML::Graphics SFML::Audio TGUI::TGUI)
 
 add_custom_command(TARGET Client POST_BUILD

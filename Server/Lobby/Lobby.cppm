@@ -64,6 +64,7 @@ export struct PlayerState
 	unsigned playerId;
 	std::string username;
 	bool isInMatch;
+	size_t cardsCount;
 };
 
 export struct PlayerInfo

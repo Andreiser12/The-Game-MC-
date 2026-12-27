@@ -26,7 +26,7 @@ public:
 	LoginWindow(LoginWindow&&) noexcept = default;
 	LoginWindow& operator=(LoginWindow&&) noexcept = default;
 
-	void CheckLogin(const std::string& usernameEntered);
+	void CheckLogin();
 
 	void Draw() override;
 	void HandleEvent(sf::Event event) override;
@@ -41,7 +41,7 @@ private:
 private:
 
 	tgui::Gui m_login;
-	tgui::Picture::Ptr m_background;
+	Utils::UsernameForm m_form;
 	bool m_isLoggedIn{ false };
 	bool m_isRegisteredPressed{ false };
 	ApiClient& m_apiClient;

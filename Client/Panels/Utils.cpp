@@ -1,18 +1,226 @@
 ﻿module;
-#include <string>
-#include <vector>
+#include <array>
+#include <cstdint>
+#include <filesystem>
+#include <format>
 #include <functional>
 #include <memory>
-#include "SFML/Graphics.hpp"
+#include <string>
+
 #include <SFML/Audio.hpp>
-#include "TGUI/TGUI.hpp"
-#include "TGUI/Backend/SFML-Graphics.hpp"
-#include <filesystem>
+#include <SFML/Graphics.hpp>
+#include <TGUI/TGUI.hpp>
+#include <TGUI/Backend/SFML-Graphics.hpp>
 
 module Utils;
 
-import HostPanel;
-import SettingsState;
+import Artwork;
+
+namespace
+{
+	const tgui::String kSmallPaper{ "assets/images/match/resultPaper.png" };
+	const tgui::String kLargePaper{ "assets/images/menu/sheet.png" };
+
+	struct TutorialPage
+	{
+		const char* image;
+		const char* text;
+	};
+
+	constexpr std::array<TutorialPage, 5> kTutorial{ {
+		{ "assets/images/tutorial/piles.jpg",
+			"Everyone plays on the same four piles.\nThe left two go up from 1, the right two go down from 100." },
+		{ "assets/images/tutorial/move.jpg",
+			"Drag a card onto a pile.\nA gold frame means the card fits, a dark pile refuses it." },
+		{ "assets/images/tutorial/trick.jpg",
+			"A blue frame marks the 10 back trick: play exactly 10 lower\non a rising pile, or exactly 10 higher on a falling one." },
+		{ "assets/images/tutorial/turn.jpg",
+			"Play at least 2 cards, then end your turn.\nOnce the draw pile is empty, 1 card is enough." },
+		{ "assets/images/tutorial/sky.jpg",
+			"Every card played lights a star: light all 98 to win.\nThe moon is your timer, 60 seconds for each turn." }
+	} };
+
+	struct Dialog
+	{
+		tgui::Panel::Ptr overlay;
+		tgui::Group::Ptr paper;
+	};
+
+	Dialog CreateDialog(const tgui::String& texture, tgui::Vector2f size)
+	{
+		auto overlay = tgui::Panel::create({ "100%", "100%" });
+		overlay->getRenderer()->setBackgroundColor(tgui::Color(5, 8, 30, 170));
+
+		auto paper = tgui::Group::create({ size.x, size.y });
+		paper->setPosition("50%", "50%");
+		paper->setOrigin(0.5f, 0.5f);
+		overlay->add(paper);
+
+		auto picture = tgui::Picture::create(texture);
+		picture->setSize({ "100%", "100%" });
+		paper->add(picture);
+		return { overlay, paper };
+	}
+
+	tgui::Button::Ptr AddPlank(const tgui::Group::Ptr& paper, const tgui::String& text,
+		tgui::Vector2f center, tgui::Vector2f size, sf::Sound& btnSound, std::function<void()> onPress)
+	{
+		auto button = tgui::Button::create(text);
+		button->setSize(size.x, size.y);
+		button->setPosition(center);
+		button->setOrigin(0.5f, 0.5f);
+		Utils::StylePlankButton(button, static_cast<unsigned>(size.y * 0.36f));
+		button->onPress([&btnSound, onPress]()
+			{
+				btnSound.play();
+				onPress();
+			});
+		paper->add(button);
+		return button;
+	}
+
+	tgui::Button::Ptr AddPaperButton(const tgui::Group::Ptr& paper, const tgui::String& text,
+		tgui::Vector2f center, tgui::Vector2f size, sf::Sound& btnSound, std::function<void()> onPress)
+	{
+		auto button = tgui::Button::create(text);
+		button->setSize(size.x, size.y);
+		button->setPosition(center);
+		button->setOrigin(0.5f, 0.5f);
+		Utils::StylePaperButton(button);
+		button->getRenderer()->setFont(Utils::kBodyFont);
+		button->getRenderer()->setTextSize(24);
+		button->onPress([&btnSound, onPress]()
+			{
+				btnSound.play();
+				onPress();
+			});
+		paper->add(button);
+		return button;
+	}
+
+	std::function<void()> CloseDialog(const tgui::Panel::Ptr& overlay)
+	{
+		return [dialog = overlay.get()]() { dialog->setVisible(false); };
+	}
+
+	void AddRowName(const tgui::Group::Ptr& page, float y, const tgui::String& name)
+	{
+		auto label = Utils::CreateBodyLabel({ 150.0f, y }, 28, Utils::kInk, name);
+		label->setOrigin(0.0f, 0.5f);
+		page->add(label);
+	}
+
+	void AddArrow(const tgui::Group::Ptr& page, const tgui::String& arrow, tgui::Vector2f center,
+		sf::Sound& btnSound, std::function<void()> onPress)
+	{
+		auto button = AddPaperButton(page, arrow, center, { 64.0f, 64.0f }, btnSound, onPress);
+		button->getRenderer()->setTextSize(44);
+	}
+
+	void AddStepper(const tgui::Group::Ptr& page, float y, const tgui::String& name,
+		sf::Sound& btnSound, std::function<tgui::String(int)> changeValue)
+	{
+		AddRowName(page, y, name);
+		auto value = Utils::CreateBodyLabel({ 760.0f, y }, 28, Utils::kInk, changeValue(0));
+		page->add(value);
+
+		AddArrow(page, "<", { 600.0f, y }, btnSound,
+			[value, changeValue]() { value->setText(changeValue(-1)); });
+		AddArrow(page, ">", { 920.0f, y }, btnSound,
+			[value, changeValue]() { value->setText(changeValue(1)); });
+	}
+
+	void AddVolume(const tgui::Group::Ptr& page, float y, const tgui::String& name,
+		const std::shared_ptr<SettingsState>& draft, float SettingsState::* volume)
+	{
+		const auto toText = [](float value) { return std::to_string(static_cast<int>(value)) + "%"; };
+
+		AddRowName(page, y, name);
+		auto valueLabel = Utils::CreateBodyLabel({ 920.0f, y }, 26, Utils::kInk, toText((*draft).*volume));
+		page->add(valueLabel);
+
+		auto slider = tgui::Slider::create(0.0f, 100.0f);
+		slider->setSize(400, 18);
+		slider->setPosition(450, y - 9.0f);
+		slider->setValue((*draft).*volume);
+		slider->getRenderer()->setTrackColor(tgui::Color(139, 107, 63, 130));
+		slider->getRenderer()->setTrackColorHover(tgui::Color(139, 107, 63, 170));
+		slider->getRenderer()->setThumbColor(tgui::Color(122, 66, 26));
+		slider->getRenderer()->setThumbColorHover(tgui::Color(160, 90, 38));
+		slider->getRenderer()->setBorders(0);
+		slider->onValueChange([draft, volume, valueLabel, toText](float value)
+			{
+				(*draft).*volume = value;
+				valueLabel->setText(toText(value));
+			});
+		page->add(slider);
+	}
+
+	void AddFullscreenRow(const tgui::Group::Ptr& page, float y,
+		const std::shared_ptr<SettingsState>& draft, sf::Sound& btnSound)
+	{
+		AddRowName(page, y, "Fullscreen");
+		auto checkBox = tgui::CheckBox::create();
+		checkBox->setSize(40, 40);
+		checkBox->setPosition(760, y);
+		checkBox->setOrigin(0.5f, 0.5f);
+		checkBox->setChecked(draft->fullscreen);
+		checkBox->getRenderer()->setBackgroundColor(tgui::Color::Transparent);
+		checkBox->getRenderer()->setBackgroundColorHover(tgui::Color(139, 107, 63, 60));
+		checkBox->getRenderer()->setBorders(3);
+		checkBox->getRenderer()->setBorderColor(Utils::kMutedInk);
+		checkBox->getRenderer()->setBorderColorFocused(Utils::kMutedInk);
+		checkBox->getRenderer()->setCheckColor(Utils::kInk);
+		checkBox->getRenderer()->setCheckColorHover(Utils::kInk);
+		checkBox->onChange([draft, &btnSound](bool isChecked)
+			{
+				btnSound.play();
+				draft->fullscreen = isChecked;
+			});
+		page->add(checkBox);
+	}
+
+	void AddTutorial(const tgui::Group::Ptr& page, sf::Sound& btnSound)
+	{
+		auto picture = tgui::Picture::create();
+		picture->setSize(560, 315);
+		picture->setPosition(550, 344);
+		picture->setOrigin(0.5f, 0.5f);
+		page->add(picture);
+
+		auto textLabel = Utils::CreateBodyLabel({ 550.0f, 540.0f }, 22, Utils::kInk);
+		textLabel->setHorizontalAlignment(tgui::HorizontalAlignment::Center);
+		page->add(textLabel);
+
+		auto numberLabel = Utils::CreateBodyLabel({ 550.0f, 626.0f }, 24, Utils::kMutedInk);
+		page->add(numberLabel);
+
+		const auto showPage = [picture, textLabel, numberLabel, index = std::make_shared<size_t>(0u)](size_t step)
+			{
+				*index = (*index + step) % kTutorial.size();
+				picture->getRenderer()->setTexture(kTutorial[*index].image);
+				textLabel->setText(kTutorial[*index].text);
+				numberLabel->setText(std::format("{} of {}", *index + 1u, kTutorial.size()));
+			};
+		showPage(0u);
+
+		AddArrow(page, "<", { 190.0f, 344.0f }, btnSound,
+			[showPage]() { showPage(kTutorial.size() - 1u); });
+		AddArrow(page, ">", { 910.0f, 344.0f }, btnSound,
+			[showPage]() { showPage(1u); });
+	}
+
+	tgui::String GetJoinError(JoinLobbyResult result)
+	{
+		switch (result)
+		{
+		case JoinLobbyResult::LobbyNotFound: return "Lobby not found. Check the code and try again.";
+		case JoinLobbyResult::LobbyFull: return "This lobby is full.";
+		case JoinLobbyResult::GameAlreadyStarted: return "This match has already started.";
+		default: return "Network error. Please try again.";
+		}
+	}
+}
 
 namespace Utils
 {
@@ -23,1039 +231,295 @@ namespace Utils
 		return text.substr(0, maxChars - 1) + "...";
 	}
 
-	tgui::Panel::Ptr Utils::CreateSettingsPanel(tgui::Gui& gui,
-		SettingsState& state,
-		sf::Sound& btnSound,
-		std::function<void()> onClose,
+	tgui::Label::Ptr CreateLabel(tgui::Vector2f center, unsigned textSize, tgui::Color color,
+		const tgui::String& text)
+	{
+		auto label = tgui::Label::create(text);
+		label->setPosition(center);
+		label->setOrigin(0.5f, 0.5f);
+		label->setIgnoreMouseEvents(true);
+		label->getRenderer()->setTextSize(textSize);
+		label->getRenderer()->setTextColor(color);
+		return label;
+	}
+
+	tgui::Label::Ptr CreateBodyLabel(tgui::Vector2f center, unsigned textSize, tgui::Color color,
+		const tgui::String& text)
+	{
+		auto label = CreateLabel(center, textSize, color, text);
+		label->getRenderer()->setFont(kBodyFont);
+		return label;
+	}
+
+	tgui::Picture::Ptr CreateAvatar(ApiClient& apiClient, unsigned playerId, float size)
+	{
+		const std::string avatarPath{ "assets/avatars/" + std::to_string(playerId) + ".png" };
+		const std::string defaultAvatar{ "assets/images/playerDefaultAvatar.jpg" };
+		apiClient.DownloadAvatar(playerId, avatarPath);
+
+		auto avatar = tgui::Picture::create(
+			Artwork::RoundAvatar(std::filesystem::exists(avatarPath) ? avatarPath : defaultAvatar));
+		avatar->setSize(size, size);
+		avatar->setOrigin(0.5f, 0.5f);
+		return avatar;
+	}
+
+	UsernameForm CreateUsernameForm(tgui::Gui& gui)
+	{
+		auto background = tgui::Picture::create("assets/images/menu/loginBackground.jpg");
+		background->setSize({ "100%", "100%" });
+		gui.add(background);
+
+		auto paper = tgui::Picture::create(kSmallPaper);
+		paper->setSize(500, 176);
+		paper->setPosition(320, 242);
+		paper->setOrigin(0.5f, 0.5f);
+		gui.add(paper);
+
+		auto username = tgui::EditBox::create();
+		username->setSize(400, 56);
+		username->setPosition(320, 222);
+		username->setOrigin(0.5f, 0.5f);
+		username->setDefaultText("Username");
+		StylePaperField(username, 30);
+		username->getRenderer()->setBorders({ 0, 0, 0, 2 });
+		gui.add(username);
+
+		auto errorLabel = CreateBodyLabel({ 320.0f, 276.0f }, 17, kRedInk);
+		errorLabel->setMaximumTextWidth(410);
+		errorLabel->setHorizontalAlignment(tgui::HorizontalAlignment::Center);
+		gui.add(errorLabel);
+		return { username, errorLabel };
+	}
+
+	tgui::Panel::Ptr CreateSettingsPanel(SettingsState& state, sf::Sound& btnSound,
 		std::function<void()> onApply)
 	{
-		auto& resolutionIndex = state.resolutionIndex;
-		auto& fullscreen = state.fullscreen;
-		auto& framerateIndex = state.framerateIndex;
+		auto [overlay, paper] = CreateDialog(kLargePaper, { 1100.0f, 720.0f });
+		paper->add(CreateLabel({ 550.0f, 76.0f }, 44, kInk, "Settings"));
 
-		auto& masterVol = state.masterVolume;
-		auto& buttonsVol = state.buttonsVolume;
-		auto& bgVol = state.backgroundVolume;
+		auto draft = std::make_shared<SettingsState>(state);
 
-		auto panel = tgui::Panel::create({ "60%", "60%" });
-		panel->setPosition("50%", "50%");
-		panel->getRenderer()->setBackgroundColor(tgui::Color(0, 0, 0, 180));
-		panel->getRenderer()->setBorders(2);
-		panel->getRenderer()->setBorderColor(tgui::Color::Black);
-		panel->setOrigin(0.5f, 0.5f);
-
-		auto background = tgui::Picture::create("assets/images/utilsBackground.png");
-		background->setSize({ "100%", "100%" });
-
-		auto sidebar = tgui::Panel::create({ "20%", "100%" });
-		sidebar->setPosition("0%", "0%");
-		sidebar->getRenderer()->setBackgroundColor(tgui::Color(50, 50, 50, 180));
-		sidebar->getRenderer()->setBorders(2);
-		sidebar->getRenderer()->setBorderColor(tgui::Color::Black);
-		sidebar->add(background);
-		panel->add(sidebar);
-
-		auto content = tgui::Panel::create({ "80%", "100%" });
-		content->setPosition("20%", "0%");
-		content->getRenderer()->setBackgroundColor(tgui::Color(0, 0, 0, 0));
-		panel->add(content);
-
-		auto videoPanel = tgui::Panel::create({ "100%", "100%" });
-		auto audioPanel = tgui::Panel::create({ "100%", "100%" });
-		auto gameplayPanel = tgui::Panel::create({ "100%", "100%" });
-		audioPanel->setVisible(false);
-		gameplayPanel->setVisible(false);
-
-		content->add(videoPanel);
-		content->add(audioPanel);
-		content->add(gameplayPanel);
-
-		videoPanel->setPosition("0%", "0%");
-		videoPanel->getRenderer()->setBackgroundColor(tgui::Color(0, 0, 0, 0));
-		auto vidioBackground = tgui::Picture::create("assets/images/utilsBackground.png");
-		vidioBackground->setSize({ "100%", "100%" });
-		videoPanel->add(vidioBackground);
-
-		audioPanel->setPosition("0%", "0%");
-		audioPanel->getRenderer()->setBackgroundColor(tgui::Color(0, 0, 0, 0));
-		auto audioBackground = tgui::Picture::create("assets/images/utilsBackground.png");
-		audioBackground->setSize({ "100%", "100%" });
-		audioPanel->add(audioBackground);
-
-		gameplayPanel->setPosition("0%", "0%");
-		gameplayPanel->getRenderer()->setBackgroundColor(tgui::Color(128, 128, 128));
-		gameplayPanel->add(background);
-
-		auto videoButton = tgui::Button::create("Video");
-		videoButton->setSize({ "90%", "10%" });
-		videoButton->setPosition("5%", "20%");
-		videoButton->getRenderer()->setTexture("assets/images/buttons.png");
-		StyleButton(videoButton);
-		sidebar->add(videoButton);
-
-		auto audioButton = tgui::Button::create("Audio");
-		audioButton->setSize({ "90%", "10%" });
-		audioButton->setPosition("5%", "35%");
-		audioButton->getRenderer()->setTexture("assets/images/buttons.png");
-		StyleButton(audioButton);
-		sidebar->add(audioButton);
-
-		auto gameplayButton = tgui::Button::create("Gameplay");
-		gameplayButton->setSize({ "90%", "10%" });
-		gameplayButton->setPosition("5%", "50%");
-		gameplayButton->getRenderer()->setTexture("assets/images/buttons.png");
-		StyleButton(gameplayButton);
-		sidebar->add(gameplayButton);
-
-		auto resolutionLabelBg = tgui::Panel::create({ "19%", "12.5%" });
-		resolutionLabelBg->setPosition("5%", "10%");
-		resolutionLabelBg->getRenderer()->setBackgroundColor(tgui::Color::Transparent);
-		videoPanel->add(resolutionLabelBg);
-
-		auto resolutionBgPicture = tgui::Picture::create("assets/images/settingsImage.png");
-		resolutionBgPicture->setSize("100%", "100%");
-		resolutionBgPicture->setPosition("0%", "0%");
-		resolutionBgPicture->setIgnoreMouseEvents(true);
-		resolutionLabelBg->add(resolutionBgPicture);
-
-		auto resolutionText = tgui::Label::create("Resolution");
-		resolutionText->setSize("90%", "45%");
-		resolutionText->setPosition("50%", "50%");
-		resolutionText->setOrigin(0.5f, 0.5f);
-		resolutionText->setHorizontalAlignment(tgui::Label::HorizontalAlignment::Center);
-		resolutionText->setVerticalAlignment(tgui::Label::VerticalAlignment::Center);
-		resolutionText->getRenderer()->setTextColor(tgui::Color(245, 240, 230));
-		resolutionText->getRenderer()->setTextOutlineColor(tgui::Color(40, 25, 15));
-		resolutionText->getRenderer()->setTextOutlineThickness(1.5f);
-		resolutionText->getRenderer()->setTextSize(24);
-		resolutionLabelBg->add(resolutionText);
-
-		auto resolutionContainer = tgui::Panel::create();
-		resolutionContainer->setSize({ "40%", "12.5%" });
-		resolutionContainer->setPosition("75%", "10%");
-		resolutionContainer->setOrigin(0.5f, 0.f);
-		resolutionContainer->getRenderer()->setBackgroundColor(tgui::Color::Transparent);
-
-		auto resContainerBg = tgui::Picture::create("assets/images/settingsImage.png");
-		resContainerBg->setSize("68%", "100%");
-		resContainerBg->setPosition("16%", "0%");
-		resContainerBg->setIgnoreMouseEvents(true);
-		resolutionContainer->add(resContainerBg);
-
-		auto resolutionValue = tgui::Label::create(
-			std::to_string(SettingsState::Resolutions[resolutionIndex].x) + "x" +
-			std::to_string(SettingsState::Resolutions[resolutionIndex].y)
-		);
-		resolutionValue->setSize("70%", "100%");
-		resolutionValue->setPosition("15%", "0%");
-		resolutionValue->setHorizontalAlignment(tgui::Label::HorizontalAlignment::Center);
-		resolutionValue->setVerticalAlignment(tgui::Label::VerticalAlignment::Center);
-		resolutionValue->getRenderer()->setBorders(2);
-		resolutionValue->getRenderer()->setTextColor(tgui::Color(245, 240, 230));
-		resolutionValue->getRenderer()->setTextOutlineColor(tgui::Color(40, 25, 15));
-		resolutionValue->getRenderer()->setTextOutlineThickness(1.5f);
-		resolutionValue->getRenderer()->setTextSize(24);
-
-		auto leftResolutionArrow = tgui::Button::create("<");
-		leftResolutionArrow->setSize({ "15%", "100%" });
-		leftResolutionArrow->setPosition("0%", "0%");
-		leftResolutionArrow->getRenderer()->setTexture("assets/images/buttons.png");
-		Utils::StyleButton(leftResolutionArrow);
-
-		auto rightResolutionArrow = tgui::Button::create(">");
-		rightResolutionArrow->setSize({ "15%", "100%" });
-		rightResolutionArrow->setPosition("85%", "0%");
-		rightResolutionArrow->getRenderer()->setTexture("assets/images/buttons.png");
-		Utils::StyleButton(rightResolutionArrow);
-		rightResolutionArrow->getRenderer()->setTextSize(24);
-
-		leftResolutionArrow->onClick([&resolutionIndex, resolutionValue, &btnSound]
+		auto videoPage = tgui::Group::create({ "100%", "100%" });
+		AddStepper(videoPage, 270.0f, "Resolution", btnSound, [draft](int step)
 			{
-				btnSound.play();
-				if (resolutionIndex == 0) resolutionIndex = static_cast<uint8_t>(SettingsState::Resolutions.size() - 1);
-				else --resolutionIndex;
-				resolutionValue->setText(std::to_string(SettingsState::Resolutions[resolutionIndex].x) + "x"
-					+ std::to_string(SettingsState::Resolutions[resolutionIndex].y));
+				constexpr int count{ static_cast<int>(SettingsState::Resolutions.size()) };
+				draft->resolutionIndex = static_cast<uint8_t>((draft->resolutionIndex + count + step) % count);
+				const auto& resolution = SettingsState::Resolutions[draft->resolutionIndex];
+				return std::format("{} x {}", resolution.x, resolution.y);
 			});
-		rightResolutionArrow->onClick([&resolutionIndex, resolutionValue, &btnSound]
+		AddStepper(videoPage, 360.0f, "Framerate", btnSound, [draft](int step)
 			{
-				btnSound.play();
-				if (resolutionIndex == SettingsState::Resolutions.size() - 1)
-					resolutionIndex = 0;
-				else ++resolutionIndex;
-				resolutionValue->setText(std::to_string(SettingsState::Resolutions[resolutionIndex].x) + "x"
-					+ std::to_string(SettingsState::Resolutions[resolutionIndex].y));
+				constexpr int count{ static_cast<int>(SettingsState::Framerates.size()) };
+				draft->framerateIndex = static_cast<uint8_t>((draft->framerateIndex + count + step) % count);
+				return std::to_string(SettingsState::Framerates[draft->framerateIndex]);
+			});
+		AddFullscreenRow(videoPage, 450.0f, draft, btnSound);
+
+		auto audioPage = tgui::Group::create({ "100%", "100%" });
+		AddVolume(audioPage, 270.0f, "Master", draft, &SettingsState::masterVolume);
+		AddVolume(audioPage, 360.0f, "Buttons", draft, &SettingsState::buttonsVolume);
+		AddVolume(audioPage, 450.0f, "Music", draft, &SettingsState::backgroundVolume);
+
+		auto tutorialPage = tgui::Group::create({ "100%", "100%" });
+		AddTutorial(tutorialPage, btnSound);
+
+		const std::array<tgui::Group::Ptr, 3> pages{ videoPage, audioPage, tutorialPage };
+		for (const auto& page : pages) paper->add(page);
+
+		AddPlank(paper, "Close", { 270.0f, 626.0f }, { 240.0f, 76.0f }, btnSound, CloseDialog(overlay));
+		auto applyButton = AddPlank(paper, "Apply", { 830.0f, 626.0f }, { 240.0f, 76.0f }, btnSound,
+			[&state, draft, onApply]()
+			{
+				state = *draft;
+				onApply();
 			});
 
-		resolutionContainer->add(leftResolutionArrow);
-		resolutionContainer->add(resolutionValue);
-		resolutionContainer->add(rightResolutionArrow);
-		videoPanel->add(resolutionContainer);
-
-		auto fullscreenLabelBg = tgui::Panel::create({ "19%", "12.5%" });
-		fullscreenLabelBg->setPosition("5%", "35%");
-		fullscreenLabelBg->getRenderer()->setBackgroundColor(tgui::Color::Transparent);
-		videoPanel->add(fullscreenLabelBg);
-
-		auto fullscreenBgPicture = tgui::Picture::create("assets/images/settingsImage.png");
-		fullscreenBgPicture->setSize("100%", "100%");
-		fullscreenBgPicture->setPosition("0%", "0%");
-		fullscreenBgPicture->setIgnoreMouseEvents(true);
-		fullscreenLabelBg->add(fullscreenBgPicture);
-
-		auto fullscreenText = tgui::Label::create("Fullscreen");
-		fullscreenText->setSize("90%", "45%");
-		fullscreenText->setPosition("50%", "50%");
-		fullscreenText->setOrigin(0.5f, 0.5f);
-		fullscreenText->setHorizontalAlignment(tgui::Label::HorizontalAlignment::Center);
-		fullscreenText->setVerticalAlignment(tgui::Label::VerticalAlignment::Center);
-		fullscreenText->getRenderer()->setTextColor(tgui::Color(245, 240, 230));
-		fullscreenText->getRenderer()->setTextOutlineColor(tgui::Color(40, 25, 15));
-		fullscreenText->getRenderer()->setTextOutlineThickness(1.5f);
-		fullscreenText->getRenderer()->setTextSize(24);
-		fullscreenLabelBg->add(fullscreenText);
-
-		auto fullscreenCheckbox = tgui::CheckBox::create();
-		fullscreenCheckbox->setSize("5%", "6%");
-		fullscreenCheckbox->setPosition("73%", "37.5%");
-		fullscreenCheckbox->setChecked(fullscreen);
-		fullscreenCheckbox->onCheck([&fullscreen, &btnSound] {
-			btnSound.play();
-			fullscreen = true;
-			});
-		fullscreenCheckbox->onUncheck([&fullscreen, &btnSound] {
-			btnSound.play();
-			fullscreen = false;
-			});
-		videoPanel->add(fullscreenCheckbox);
-
-		auto framerateLabelBg = tgui::Panel::create({ "19%", "12.5%" });
-		framerateLabelBg->setPosition("5%", "60%");
-		framerateLabelBg->getRenderer()->setBackgroundColor(tgui::Color::Transparent);
-		videoPanel->add(framerateLabelBg);
-
-		auto framerateBgPicture = tgui::Picture::create("assets/images/settingsImage.png");
-		framerateBgPicture->setSize("100%", "100%");
-		framerateBgPicture->setPosition("0%", "0%");
-		framerateBgPicture->setIgnoreMouseEvents(true);
-		framerateLabelBg->add(framerateBgPicture);
-
-		auto framerateText = tgui::Label::create("Framerate");
-		framerateText->setSize("90%", "45%");
-		framerateText->setPosition("50%", "50%");
-		framerateText->setOrigin(0.5f, 0.5f);
-		framerateText->setHorizontalAlignment(tgui::Label::HorizontalAlignment::Center);
-		framerateText->setVerticalAlignment(tgui::Label::VerticalAlignment::Center);
-		framerateText->getRenderer()->setTextSize(24);
-		framerateText->getRenderer()->setTextColor(tgui::Color(245, 240, 230));
-		framerateText->getRenderer()->setTextOutlineColor(tgui::Color(40, 25, 15));
-		framerateText->getRenderer()->setTextOutlineThickness(1.5f);
-		framerateLabelBg->add(framerateText);
-
-		auto framerateContainer = tgui::Panel::create();
-		framerateContainer->setSize({ "40%", "12.5%" });
-		framerateContainer->setPosition("75%", "60%");
-		framerateContainer->setOrigin(0.5f, 0.f);
-		framerateContainer->getRenderer()->setBackgroundColor(tgui::Color(0, 0, 0, 0));
-
-		auto frameContainerBg = tgui::Picture::create("assets/images/settingsImage.png");
-		frameContainerBg->setSize("68%", "100%");
-		frameContainerBg->setPosition("16%", "0%");
-		frameContainerBg->setIgnoreMouseEvents(true);
-		framerateContainer->add(frameContainerBg);
-
-		auto framerateValue = tgui::Label::create(std::to_string((SettingsState::Framerates[framerateIndex])));
-		framerateValue->setSize("70%", "100%");
-		framerateValue->setPosition("15%", "0%");
-		framerateValue->setHorizontalAlignment(tgui::Label::HorizontalAlignment::Center);
-		framerateValue->setVerticalAlignment(tgui::Label::VerticalAlignment::Center);
-		framerateValue->getRenderer()->setBackgroundColor(tgui::Color::Transparent);
-		framerateValue->getRenderer()->setTextColor(tgui::Color(245, 240, 230));
-		framerateValue->getRenderer()->setTextOutlineColor(tgui::Color(40, 25, 15));
-		framerateValue->getRenderer()->setTextOutlineThickness(1.5f);
-		framerateValue->getRenderer()->setTextSize(24);
-
-		auto leftFramerateArrow = tgui::Button::create("<");
-		leftFramerateArrow->setSize({ "15%", "100%" });
-		leftFramerateArrow->setPosition("0%", "0%");
-		leftFramerateArrow->getRenderer()->setTexture("assets/images/buttons.png");
-		Utils::StyleButton(leftFramerateArrow);
-		leftFramerateArrow->onClick([&framerateIndex, framerateValue, &btnSound] {
-			btnSound.play();
-			if (framerateIndex == 0) framerateIndex = static_cast<uint8_t>(SettingsState::Framerates.size() - 1);
-			else --framerateIndex;
-			framerateValue->setText(std::to_string(SettingsState::Framerates[framerateIndex]));
-			});
-
-		auto rightFramerateArrow = tgui::Button::create(">");
-		rightFramerateArrow->setSize({ "15%", "100%" });
-		rightFramerateArrow->setPosition({ "85%", "0%" });
-		rightFramerateArrow->getRenderer()->setTexture("assets/images/buttons.png");
-		Utils::StyleButton(rightFramerateArrow);
-		rightFramerateArrow->onClick([&framerateIndex, framerateValue, &btnSound] {
-			btnSound.play();
-			if (framerateIndex == SettingsState::Framerates.size() - 1) framerateIndex = 0;
-			else ++framerateIndex;
-			framerateValue->setText(std::to_string(SettingsState::Framerates[framerateIndex]));
-			});
-
-		framerateContainer->add(framerateValue);
-		framerateContainer->add(leftFramerateArrow);
-		framerateContainer->add(rightFramerateArrow);
-		videoPanel->add(framerateContainer);
-
-		auto masterLabelBg = tgui::Panel::create({ "25%", "8%" });
-		masterLabelBg->setPosition("5%", "11.5%");
-		masterLabelBg->getRenderer()->setBackgroundColor(tgui::Color::Transparent);
-		audioPanel->add(masterLabelBg);
-
-		auto masterBgPicture = tgui::Picture::create("assets/images/settingsImage.png");
-		masterBgPicture->setSize("100%", "100%");
-		masterBgPicture->setPosition("0%", "0%");
-		masterBgPicture->setIgnoreMouseEvents(true);
-		masterLabelBg->add(masterBgPicture);
-
-		auto masterLabel = tgui::Label::create("Master Volume");
-		masterLabel->setSize({ "100%", "100%" });
-		masterLabel->setPosition("0%", "0%");
-		masterLabel->setHorizontalAlignment(tgui::Label::HorizontalAlignment::Center);
-		masterLabel->setVerticalAlignment(tgui::Label::VerticalAlignment::Center);
-		masterLabel->getRenderer()->setBackgroundColor(tgui::Color::Transparent);
-		masterLabel->getRenderer()->setTextColor(tgui::Color(245, 240, 230));
-		masterLabel->getRenderer()->setTextOutlineColor(tgui::Color(40, 25, 15));
-		masterLabel->getRenderer()->setTextOutlineThickness(1.5f);
-		masterLabel->getRenderer()->setTextSize(22);
-		masterLabelBg->add(masterLabel);
-
-		auto masterValueLabel = tgui::Label::create(std::to_string(static_cast<int>(masterVol)) + "%");
-		masterValueLabel->setSize({ "9%", "8%" });
-		masterValueLabel->setPosition("90%", "11.5%");
-		masterValueLabel->setHorizontalAlignment(tgui::Label::HorizontalAlignment::Center);
-		masterValueLabel->setVerticalAlignment(tgui::Label::VerticalAlignment::Center);
-		masterValueLabel->getRenderer()->setBorders(2);
-		masterValueLabel->getRenderer()->setBackgroundColor(tgui::Color(50, 50, 50, 180));
-		masterValueLabel->getRenderer()->setBorderColor(tgui::Color::Black);
-		masterValueLabel->getRenderer()->setTextColor(tgui::Color(245, 240, 230));
-		masterValueLabel->getRenderer()->setTextOutlineColor(tgui::Color(40, 25, 15));
-		masterValueLabel->getRenderer()->setTextOutlineThickness(1.f);
-		masterValueLabel->getRenderer()->setTextSize(20);
-		audioPanel->add(masterValueLabel);
-
-		auto masterSlider = tgui::Slider::create();
-		masterSlider->setPosition({ "32.5%", "14.5%" });
-		masterSlider->setSize({ "55%", "2%" });
-		masterSlider->setMinimum(0);
-		masterSlider->setMaximum(100);
-		masterSlider->setValue(masterVol);
-		StyleSlider(masterSlider);
-		masterSlider->onValueChange([&masterVol, masterValueLabel](float value) {
-			masterVol = value;
-			masterValueLabel->setText(std::to_string(static_cast<int>(value)) + "%");
-			});
-		audioPanel->add(masterSlider);
-
-		auto buttonsLabelBg = tgui::Panel::create({ "25%", "8%" });
-		buttonsLabelBg->setPosition("5%", "36.5%");
-		buttonsLabelBg->getRenderer()->setBackgroundColor(tgui::Color::Transparent);
-		buttonsLabelBg->getRenderer()->setTextureBackground("assets/images/settingsImage.png");
-		audioPanel->add(buttonsLabelBg);
-
-		auto buttonsLabel = tgui::Label::create("Buttons Volume");
-		buttonsLabel->setSize({ "100%", "100%" });
-		buttonsLabel->setPosition("0%", "0%");
-		buttonsLabel->setHorizontalAlignment(tgui::Label::HorizontalAlignment::Center);
-		buttonsLabel->setVerticalAlignment(tgui::Label::VerticalAlignment::Center);
-		buttonsLabel->getRenderer()->setBackgroundColor(tgui::Color::Transparent);
-		buttonsLabel->getRenderer()->setTextColor(tgui::Color(245, 240, 230));
-		buttonsLabel->getRenderer()->setTextOutlineColor(tgui::Color(40, 25, 15));
-		buttonsLabel->getRenderer()->setTextOutlineThickness(1.5f);
-		buttonsLabel->getRenderer()->setTextSize(22);
-		buttonsLabelBg->add(buttonsLabel);
-
-		auto buttonsValueLabel = tgui::Label::create(std::to_string(static_cast<int>(buttonsVol)) + "%");
-		buttonsValueLabel->setSize({ "9%", "8%" });
-		buttonsValueLabel->setPosition("90%", "36.5%");
-		buttonsValueLabel->setHorizontalAlignment(tgui::Label::HorizontalAlignment::Center);
-		buttonsValueLabel->setVerticalAlignment(tgui::Label::VerticalAlignment::Center);
-		buttonsValueLabel->getRenderer()->setBorders(2);
-		buttonsValueLabel->getRenderer()->setBackgroundColor(tgui::Color(50, 50, 50, 180));
-		buttonsValueLabel->getRenderer()->setBorderColor(tgui::Color::Black);
-		buttonsValueLabel->getRenderer()->setTextColor(tgui::Color(245, 240, 230));
-		buttonsValueLabel->getRenderer()->setTextOutlineColor(tgui::Color(40, 25, 15));
-		buttonsValueLabel->getRenderer()->setTextOutlineThickness(1.f);
-		buttonsValueLabel->getRenderer()->setTextSize(20);
-		audioPanel->add(buttonsValueLabel);
-
-		auto buttonsSlider = tgui::Slider::create();
-		buttonsSlider->setPosition({ "32.5%", "39.5%" });
-		buttonsSlider->setSize({ "55%", "2%" });
-		buttonsSlider->setMinimum(0);
-		buttonsSlider->setMaximum(100);
-		buttonsSlider->setValue(buttonsVol);
-		StyleSlider(buttonsSlider);
-		buttonsSlider->onValueChange([&buttonsVol, buttonsValueLabel](float value) {
-			buttonsVol = value;
-			buttonsValueLabel->setText(std::to_string(static_cast<int>(value)) + "%");
-			});
-		audioPanel->add(buttonsSlider);
-
-		auto bgLabelBg = tgui::Panel::create({ "25%", "8%" });
-		bgLabelBg->setPosition("5%", "61.5%");
-		bgLabelBg->getRenderer()->setBackgroundColor(tgui::Color::Transparent);
-		bgLabelBg->getRenderer()->setTextureBackground("assets/images/settingsImage.png");
-		audioPanel->add(bgLabelBg);
-
-		auto bgLabel = tgui::Label::create("Background Vol.");
-		bgLabel->setSize({ "100%", "100%" });
-		bgLabel->setPosition("0%", "0%");
-		bgLabel->setHorizontalAlignment(tgui::Label::HorizontalAlignment::Center);
-		bgLabel->setVerticalAlignment(tgui::Label::VerticalAlignment::Center);
-		bgLabel->getRenderer()->setBackgroundColor(tgui::Color::Transparent);
-		bgLabel->getRenderer()->setTextColor(tgui::Color(245, 240, 230));
-		bgLabel->getRenderer()->setTextOutlineColor(tgui::Color(40, 25, 15));
-		bgLabel->getRenderer()->setTextOutlineThickness(1.5f);
-		bgLabel->getRenderer()->setTextSize(22);
-		bgLabelBg->add(bgLabel);
-
-		auto bgValueLabel = tgui::Label::create(std::to_string(static_cast<int>(bgVol)) + "%");
-		bgValueLabel->setSize({ "9%", "8%" });
-		bgValueLabel->setPosition("90%", "61.5%");
-		bgValueLabel->setHorizontalAlignment(tgui::Label::HorizontalAlignment::Center);
-		bgValueLabel->setVerticalAlignment(tgui::Label::VerticalAlignment::Center);
-		bgValueLabel->getRenderer()->setBorders(2);
-		bgValueLabel->getRenderer()->setBackgroundColor(tgui::Color(50, 50, 50, 180));
-		bgValueLabel->getRenderer()->setBorderColor(tgui::Color::Black);
-		bgValueLabel->getRenderer()->setTextColor(tgui::Color(245, 240, 230));
-		bgValueLabel->getRenderer()->setTextOutlineColor(tgui::Color(40, 25, 15));
-		bgValueLabel->getRenderer()->setTextOutlineThickness(1.f);
-		bgValueLabel->getRenderer()->setTextSize(20);
-		audioPanel->add(bgValueLabel);
-
-		auto bgSlider = tgui::Slider::create();
-		bgSlider->setPosition({ "32.5%", "64.5%" });
-		bgSlider->setSize({ "55%", "2%" });
-		bgSlider->setMinimum(0);
-		bgSlider->setMaximum(100);
-		bgSlider->setValue(bgVol);
-		StyleSlider(bgSlider);
-		bgSlider->onValueChange([&bgVol, bgValueLabel](float value) {
-			bgVol = value;
-			bgValueLabel->setText(std::to_string(static_cast<int>(value)) + "%");
-			});
-		audioPanel->add(bgSlider);
-
-		auto gameplayPicture = tgui::Picture::create("assets/images/gameplayImage1.png");
-		gameplayPicture->setSize("70%", "70%");
-		gameplayPicture->setPosition("50%", "45%");
-		gameplayPicture->setOrigin(0.5f, 0.5f);
-		gameplayPanel->add(gameplayPicture);
-
-		auto leftArrow = tgui::Button::create("<");
-		leftArrow->setSize({ "10%", "10%" });
-		leftArrow->setPosition("2%", "45%");
-		leftArrow->setOrigin(0.f, 0.5f);
-		leftArrow->getRenderer()->setTexture("assets/images/buttons.png");
-		StyleButton(leftArrow);
-		leftArrow->setVisible(false);
-		gameplayPanel->add(leftArrow);
-
-		auto rightArrow = tgui::Button::create(">");
-		rightArrow->setSize({ "10%", "10%" });
-		rightArrow->setPosition("98%", "45%");
-		rightArrow->setOrigin(1.f, 0.5f);
-		rightArrow->getRenderer()->setTexture("assets/images/buttons.png");
-		StyleButton(rightArrow);
-		gameplayPanel->add(rightArrow);
-
-		auto gameplayIndex = std::make_shared<int>(1);
-		auto updateGameplayState = [gameplayIndex, gameplayPicture, leftArrow, rightArrow]() {
-			gameplayPicture->getRenderer()->setTexture(
-				tgui::Texture("assets/images/gameplayImage" + std::to_string(*gameplayIndex) + ".png"));
-			leftArrow->setVisible(*gameplayIndex > 1);
-			rightArrow->setVisible(*gameplayIndex < 6);
+		auto tabs = std::make_shared<std::array<tgui::Button*, 3>>();
+		const auto selectTab = [pages, tabs, applyButton](size_t selected)
+			{
+				for (size_t i = 0; i < pages.size(); ++i)
+				{
+					pages[i]->setVisible(i == selected);
+					(*tabs)[i]->getRenderer()->setBorders({ 0, 0, 0, i == selected ? 4.0f : 0.0f });
+				}
+				applyButton->setVisible(selected != 2u);
 			};
 
-		leftArrow->onClick([gameplayIndex, updateGameplayState, &btnSound]() {
-			btnSound.play();
-			--*gameplayIndex;
-			updateGameplayState();
-			});
-
-		rightArrow->onClick([gameplayIndex, updateGameplayState, &btnSound]() {
-			btnSound.play();
-			++*gameplayIndex;
-			updateGameplayState();
-			});
-
-		auto applyButton = tgui::Button::create("Apply");
-		applyButton->setSize({ "15%", "10%" });
-		applyButton->setPosition("75%", "85%");
-		applyButton->getRenderer()->setBorders(2);
-		applyButton->getRenderer()->setRoundedBorderRadius(10);
-		applyButton->getRenderer()->setTexture("assets/images/buttons.png");
-		Utils::StyleButton(applyButton);
-		applyButton->onClick([onApply, &btnSound] {
-			btnSound.play();
-			if (onApply) onApply();
-			});
-		content->add(applyButton);
-
-		auto closeButton = tgui::Button::create("Close");
-		closeButton->setSize({ "15%", "10%" });
-		closeButton->setPosition("10%", "85%");
-		closeButton->getRenderer()->setTextSize(24);
-		closeButton->getRenderer()->setBorders(2);
-		closeButton->getRenderer()->setRoundedBorderRadius(10);
-		closeButton->getRenderer()->setTexture("assets/images/buttons.png");
-		Utils::StyleButton(closeButton);
-		closeButton->onClick([panel, onClose] {
-			panel->hideWithEffect(tgui::ShowEffectType::Fade, sf::milliseconds(150));
-			if (onClose) onClose();
-			});
-		content->add(closeButton);
-
-		videoButton->onClick([=, &btnSound] {
-			btnSound.play();
-			videoPanel->setVisible(true);
-			audioPanel->setVisible(false);
-			gameplayPanel->setVisible(false);
-			applyButton->setVisible(true);
-			});
-
-		audioButton->onClick([=, &btnSound] {
-			btnSound.play();
-			videoPanel->setVisible(false);
-			audioPanel->setVisible(true);
-			gameplayPanel->setVisible(false);
-			applyButton->setVisible(true);
-			});
-
-		gameplayButton->onClick([=, &btnSound] {
-			btnSound.play();
-			videoPanel->setVisible(false);
-			audioPanel->setVisible(false);
-			gameplayPanel->setVisible(true);
-			applyButton->setVisible(false);
-			});
-		return panel;
-	}
-
-	tgui::Panel::Ptr Utils::CreateProfilePanel(
-		const UserProfile& profile,
-		sf::Sound& btnSound,
-		std::function<void()> onClose,
-		std::function<void()> onDeleteAccount,
-		std::function<void()> onChangeAvatar)
-	{
-		auto panel = tgui::Panel::create({ "60%", "60%" });
-		panel->setPosition({ "20%", "20%" });
-
-		auto title = tgui::Label::create("PLAYER PROFILE");
-		title->getRenderer()->setTextStyle(tgui::TextStyle::Bold);
-		title->getRenderer()->setTextSize(32);
-		title->setPosition({ "50%", "6%" });
-		title->setOrigin(0.5f, 0.f);
-		panel->add(title);
-
-		auto line = tgui::SeparatorLine::create();
-		line->setPosition({ "5%", "13%" });
-		line->setSize({ "90%", "2" });
-		panel->add(line);
-
-		auto username = tgui::Label::create("Username: " + profile.username);
-		username->setPosition({ "5%", "22%" });
-		username->getRenderer()->setTextSize(24);
-		panel->add(username);
-
-		auto gamesPlayed = tgui::Label::create("Games played: " + std::to_string(profile.gamesPlayed));
-		gamesPlayed->setPosition({ "5%", "34%" });
-		gamesPlayed->getRenderer()->setTextSize(24);
-		panel->add(gamesPlayed);
-
-		auto gamesWon = tgui::Label::create("Games won: " + std::to_string(profile.gamesWon));
-		gamesWon->setPosition({ "5%", "46%" });
-		gamesWon->getRenderer()->setTextSize(24);
-		panel->add(gamesWon);
-
-		std::ostringstream outstream;
-		outstream << std::fixed << std::setprecision(1) << profile.hoursPlayed;
-
-		auto hoursPlayed = tgui::Label::create("Hours played: " + outstream.str());
-		hoursPlayed->setPosition({ "5%", "58%" });
-		hoursPlayed->getRenderer()->setTextSize(24);
-		panel->add(hoursPlayed);
-
-		outstream.str("");
-		outstream.clear();
-
-		double performanceScore;
-		if (profile.gamesPlayed == 0) performanceScore = 1.0;
-		else performanceScore = 1.0 + (static_cast<double>(profile.gamesWon) / profile.gamesPlayed) * 4.0;
-		outstream << std::fixed << std::setprecision(1) << performanceScore;
-
-		auto performance = tgui::Label::create("Performance score: " + outstream.str());
-		performance->setPosition({ "5%", "70%" });
-		performance->getRenderer()->setTextSize(24);
-		panel->add(performance);
-		outstream.str("");
-		outstream.clear();
-
-		auto deleteButton = tgui::Button::create("Delete Account");
-		deleteButton->setSize({ "23%", "8%" });
-		deleteButton->setPosition({ "72%", "85%" });
-		deleteButton->getRenderer()->setTexture("assets/images/buttons.png");
-		StyleButton(deleteButton);
-		deleteButton->getRenderer()->setTextSize(18);
-		deleteButton->onPress(
-			[&btnSound, onDeleteAccount]
-			{
-				btnSound.play();
-				if (onDeleteAccount)
-					onDeleteAccount();
-			});
-		panel->add(deleteButton);
-
-		auto avatar = tgui::Picture::create();
-		tgui::Texture avatarTexture;
-		const std::string defaultAvatar = "assets/images/playerDefaultAvatar.jpg";
-		sf::Image img;
-		if ((!profile.avatarPath.empty() && img.loadFromFile(profile.avatarPath)) ||
-			img.loadFromFile(defaultAvatar))
+		constexpr std::array<const char*, 3> tabNames{ "Video", "Audio", "How to play" };
+		for (size_t i = 0; i < tabNames.size(); ++i)
 		{
-			avatarTexture.loadFromPixelData({ img.getSize().x, img.getSize().y }, img.getPixelsPtr());
+			auto tab = AddPaperButton(paper, tabNames[i], { 330.0f + i * 220.0f, 146.0f }, { 200.0f, 50.0f },
+				btnSound, [selectTab, i]() { selectTab(i); });
+			tab->getRenderer()->setBorderColor(kRedInk);
+			tab->getRenderer()->setBorderColorHover(kRedInk);
+			tab->getRenderer()->setBorderColorDown(kRedInk);
+			tab->getRenderer()->setBorderColorFocused(kRedInk);
+			(*tabs)[i] = tab.get();
 		}
-		avatar->getRenderer()->setTexture(avatarTexture);
-		avatar->setSize({ "22%", "30%" });
-		avatar->setPosition({ "72%", "38%" });
-		avatar->setOrigin(0.5f, 0.5f);
-		panel->add(avatar);
+		selectTab(0u);
+		return overlay;
+	}
 
-		auto changeAvatarButton = tgui::Button::create("Change Avatar");
-		changeAvatarButton->setSize({ "25%", "8%" });
-		changeAvatarButton->setPosition({ "72%", "58%" });
-		changeAvatarButton->setOrigin(0.5f, 0.5f);
-		changeAvatarButton->getRenderer()->setTexture("assets/images/buttons.png");
-		changeAvatarButton->getRenderer()->setBorders(1);
-		StyleButton(changeAvatarButton);
-		changeAvatarButton->getRenderer()->setTextSize(18);
-		changeAvatarButton->onPress(
-			[&btnSound, onChangeAvatar]()
+	tgui::Panel::Ptr CreateProfilePanel(ApiClient& apiClient, const UserProfile& profile,
+		sf::Sound& btnSound, std::function<void()> onDeleteAccount, std::function<void()> onChangeAvatar)
+	{
+		auto [overlay, paper] = CreateDialog(kLargePaper, { 960.0f, 628.0f });
+
+		auto avatar = CreateAvatar(apiClient, apiClient.GetPlayerId(), 200.0f);
+		avatar->setPosition(240, 220);
+		paper->add(avatar);
+		AddPaperButton(paper, "Change picture", { 240.0f, 356.0f }, { 220.0f, 46.0f }, btnSound, onChangeAvatar);
+
+		auto nameLabel = CreateLabel({ 440.0f, 120.0f }, 36, kInk, profile.username);
+		nameLabel->setOrigin(0.0f, 0.5f);
+		paper->add(nameLabel);
+
+		const double performance{ profile.gamesPlayed == 0u ? 1.0
+			: 1.0 + 4.0 * profile.gamesWon / profile.gamesPlayed };
+		const std::array<std::pair<const char*, std::string>, 4> rows{ {
+			{ "Games played", std::to_string(profile.gamesPlayed) },
+			{ "Games won", std::to_string(profile.gamesWon) },
+			{ "Hours played", std::format("{:.1f}", profile.hoursPlayed) },
+			{ "Performance score", std::format("{:.1f}", performance) }
+		} };
+		float y{ 206.0f };
+		for (const auto& [name, value] : rows)
+		{
+			auto rowName = CreateBodyLabel({ 440.0f, y }, 26, kMutedInk, name);
+			rowName->setOrigin(0.0f, 0.5f);
+			paper->add(rowName);
+
+			auto rowValue = CreateBodyLabel({ 850.0f, y }, 30, kInk, value);
+			rowValue->setOrigin(1.0f, 0.5f);
+			paper->add(rowValue);
+			y += 58.0f;
+		}
+
+		AddPaperButton(paper, "Delete account", { 240.0f, 530.0f }, { 220.0f, 46.0f }, btnSound, onDeleteAccount);
+		AddPlank(paper, "Close", { 730.0f, 530.0f }, { 240.0f, 76.0f }, btnSound, CloseDialog(overlay));
+		return overlay;
+	}
+
+	tgui::Panel::Ptr CreateConfirmPanel(const tgui::String& message, const tgui::String& confirmText,
+		sf::Sound& btnSound, std::function<void()> onConfirm)
+	{
+		auto [overlay, paper] = CreateDialog(kSmallPaper, { 740.0f, 416.0f });
+
+		auto messageLabel = CreateBodyLabel({ 370.0f, 146.0f }, 28, kInk, message);
+		messageLabel->setHorizontalAlignment(tgui::HorizontalAlignment::Center);
+		paper->add(messageLabel);
+
+		AddPlank(paper, "Cancel", { 230.0f, 296.0f }, { 230.0f, 76.0f }, btnSound, CloseDialog(overlay));
+		AddPlank(paper, confirmText, { 510.0f, 296.0f }, { 230.0f, 76.0f }, btnSound, onConfirm);
+		return overlay;
+	}
+
+	tgui::Panel::Ptr CreateErrorPopupPanel(const tgui::String& message, sf::Sound& btnSound)
+	{
+		auto [overlay, paper] = CreateDialog(kSmallPaper, { 640.0f, 360.0f });
+		paper->add(CreateBodyLabel({ 320.0f, 130.0f }, 28, kInk, message));
+		AddPlank(paper, "OK", { 320.0f, 250.0f }, { 200.0f, 76.0f }, btnSound, CloseDialog(overlay));
+		return overlay;
+	}
+
+	tgui::Panel::Ptr CreatePlayPanel(ApiClient& apiClient, sf::Sound& btnSound,
+		std::function<void()> onLobbyEntered)
+	{
+		auto [overlay, paper] = CreateDialog(kLargePaper, { 860.0f, 563.0f });
+		paper->add(CreateLabel({ 430.0f, 78.0f }, 44, kInk, "Play"));
+
+		auto errorLabel = CreateBodyLabel({ 430.0f, 472.0f }, 22, kRedInk);
+		paper->add(errorLabel);
+
+		const auto closeDialog = CloseDialog(overlay);
+		AddPaperButton(paper, "Close", { 750.0f, 70.0f }, { 110.0f, 46.0f }, btnSound, closeDialog);
+
+		AddPlank(paper, "Host a lobby", { 430.0f, 190.0f }, { 400.0f, 100.0f }, btnSound,
+			[&apiClient, errorLabel, closeDialog, onLobbyEntered]()
 			{
-				btnSound.play();
-				if (onChangeAvatar)
-					onChangeAvatar();
-			});
-		panel->add(changeAvatarButton);
-
-		auto closeButton = tgui::Button::create("X");
-		closeButton->setSize({ "8%", "10%" });
-		closeButton->getRenderer()->setTexture("assets/images/buttons.png");
-		closeButton->getRenderer()->setBorders(1);
-		StyleButton(closeButton);
-		closeButton->getRenderer()->setTextSize(22);
-		closeButton->setOrigin(1.f, 0.f);
-		closeButton->setPosition({ "98%", "2%" });
-		closeButton->onPress(
-			[panel, onClose, &btnSound]
-			{
-				btnSound.play();
-				panel->hideWithEffect(tgui::ShowEffectType::Fade, sf::milliseconds(150));
-				if (onClose) onClose();
-			});
-		panel->add(closeButton);
-
-		panel->getRenderer()->setBackgroundColor(tgui::Color(255, 255, 255, 210));
-		panel->getRenderer()->setBorders(2);
-		panel->getRenderer()->setBorderColor(tgui::Color(60, 60, 60));
-		panel->getRenderer()->setRoundedBorderRadius(18);
-
-		return panel;
-	}
-
-	tgui::Panel::Ptr CreateExitPanel(tgui::Gui& gui,
-		sf::Sound& btnSound,
-		std::function<void()> onYes,
-		std::function<void()> onNo)
-	{
-		auto panel = tgui::Panel::create({ "33.33%", "33.33%" });
-		panel->setPosition({ "50%", "50%" });
-		panel->setOrigin(0.5f, 0.5f);
-		panel->getRenderer()->setBorders(2);
-		panel->getRenderer()->setBorderColor(tgui::Color::Black);
-
-		auto background = tgui::Picture::create("assets/images/mainMenuBackground.png");
-		background->setSize({ "100%", "100%" });
-		panel->add(background);
-
-		auto textLabel = tgui::Label::create("Are you sure you want to exit?");
-		textLabel->setHorizontalAlignment(tgui::Label::HorizontalAlignment::Center);
-		textLabel->setVerticalAlignment(tgui::Label::VerticalAlignment::Center);
-		textLabel->setPosition({ "50%", "45%" });
-		textLabel->setOrigin(0.5f, 0.5f);
-		textLabel->getRenderer()->setTextColor(tgui::Color(245, 240, 230));
-		textLabel->getRenderer()->setTextOutlineColor(tgui::Color(40, 25, 15));
-		textLabel->getRenderer()->setTextOutlineThickness(1.5f);
-		textLabel->getRenderer()->setTextSize(24);
-
-		auto noButton = tgui::Button::create("No");
-		noButton->setSize({ "15%", "20%" });
-		noButton->setPosition({ "10%", "70%" });
-		noButton->getRenderer()->setTexture("assets/images/buttons.png");
-		StyleButton(noButton);
-		noButton->getRenderer()->setTextSize(20);
-		noButton->onPress([panel, onNo, &btnSound]() {
-			btnSound.play();
-			panel->hideWithEffect(tgui::ShowEffectType::Fade, sf::milliseconds(100));
-			if (onNo) onNo();
-			});
-
-		auto yesButton = tgui::Button::create("Yes");
-		yesButton->setSize({ "15%", "20%" });
-		yesButton->setPosition({ "75%", "70%" });
-		yesButton->getRenderer()->setTexture("assets/images/buttons.png");
-		StyleButton(yesButton);
-		yesButton->getRenderer()->setTextSize(20);
-		yesButton->onPress([panel, onYes, &btnSound]() {
-			btnSound.play();
-			if (onYes) onYes();
-			});
-
-		panel->add(textLabel);
-		panel->add(noButton);
-		panel->add(yesButton);
-		return panel;
-	}
-
-	tgui::Panel::Ptr Utils::CreateDeleteAccountPanel(tgui::Gui& gui, sf::Sound& btnSound, std::function<void()> onYes, std::function<void()> onNo)
-	{
-		auto panel = tgui::Panel::create({ "33.33%", "33.33%" });
-		panel->setPosition({ "50%", "50%" });
-		panel->setOrigin(0.5f, 0.5f);
-		panel->getRenderer()->setBorders(2);
-		panel->getRenderer()->setBorderColor(tgui::Color::Black);
-
-		auto background = tgui::Picture::create("assets/images/mainMenuBackground.png");
-		background->setSize({ "100%", "100%" });
-		panel->add(background);
-
-		auto textLabel = tgui::Label::create("Are you sure you want to delete your account?\nYou cannot undo your decision.");
-		textLabel->setHorizontalAlignment(tgui::Label::HorizontalAlignment::Center);
-		textLabel->setVerticalAlignment(tgui::Label::VerticalAlignment::Center);
-		textLabel->setPosition({ "50%", "45%" });
-		textLabel->setOrigin(0.5f, 0.5f);
-		textLabel->getRenderer()->setTextColor(tgui::Color(245, 240, 230));
-		textLabel->getRenderer()->setTextOutlineColor(tgui::Color(40, 25, 15));
-		textLabel->getRenderer()->setTextOutlineThickness(1.5f);
-		textLabel->getRenderer()->setTextSize(24);
-
-		auto noButton = tgui::Button::create("No");
-		noButton->setSize({ "15%", "20%" });
-		noButton->setPosition({ "10%", "70%" });
-		noButton->getRenderer()->setTexture("assets/images/buttons.png");
-		StyleButton(noButton);
-		noButton->getRenderer()->setTextSize(20);
-		noButton->onPress([panel, onNo, &btnSound]() {
-			btnSound.play();
-			panel->hideWithEffect(tgui::ShowEffectType::Fade, sf::milliseconds(100));
-			if (onNo) onNo();
-			});
-
-		auto yesButton = tgui::Button::create("Yes");
-		yesButton->setSize({ "15%", "20%" });
-		yesButton->setPosition({ "75%", "70%" });
-		yesButton->getRenderer()->setTexture("assets/images/buttons.png");
-		StyleButton(yesButton);
-		yesButton->getRenderer()->setTextSize(20);
-		yesButton->onPress([panel, onYes, &btnSound]() {
-			btnSound.play();
-			if (onYes) onYes();
-			});
-
-		panel->add(textLabel);
-		panel->add(noButton);
-		panel->add(yesButton);
-		return panel;
-	}
-
-	tgui::Panel::Ptr CreateErrorPopupPanel(tgui::Gui& gui,
-		const std::string& message, sf::Sound& btnSound, std::function<void()> onClose)
-	{
-		auto errorPopupPanel = tgui::Panel::create({ "25%", "25%" });
-		errorPopupPanel->setPosition({ "50%", "50%" });
-		errorPopupPanel->setOrigin(0.5f, 0.5f);
-		errorPopupPanel->getRenderer()->setBorderColor(tgui::Color::Black);
-		errorPopupPanel->getRenderer()->setBorders(1);
-
-		auto background = tgui::Picture::create("assets/images/mainMenuBackground.png");
-		background->setSize({ "100%", "100%" });
-		errorPopupPanel->add(background);
-
-		auto okButton = tgui::Button::create("OK");
-		okButton->setSize({ "25%", "25%" });
-		okButton->setPosition({ "50%", "75%" });
-		okButton->setOrigin(0.5f, 0.5f);
-		okButton->getRenderer()->setTexture("assets/images/buttons.png");
-		StyleButton(okButton);
-		okButton->onPress([errorPopupPanel, onClose, &btnSound]()
-			{
-				btnSound.play();
-				errorPopupPanel->hideWithEffect(tgui::ShowEffectType::Fade, sf::milliseconds(150));
-				if (onClose) onClose();
-			});
-		errorPopupPanel->add(okButton);
-
-		auto errorLabel = tgui::Label::create(message);
-		errorLabel->setSize({ "60%", "40%" });
-		errorLabel->setPosition({ "50%", "45%" });
-		errorLabel->getRenderer()->setTextSize(24);
-		errorLabel->setOrigin(0.5f, 0.5f);
-		errorLabel->setHorizontalAlignment(tgui::Label::HorizontalAlignment::Center);
-		errorLabel->setVerticalAlignment(tgui::Label::VerticalAlignment::Center);
-		errorPopupPanel->add(errorLabel);
-
-		return errorPopupPanel;
-	}
-
-	tgui::Panel::Ptr CreatePlayPanel(tgui::Gui& gui, ApiClient& apiClient, sf::Sound& btnSound,
-		std::function<void()>&& onClose, std::function<void()>&& onJoin, 
-		std::function<std::string(ApiClient&, const std::string&)>&& onHost, std::function<void()>&& onTransition)
-	{
-
-		auto background = tgui::Picture::create("assets/images/mainMenuBackground.png");
-		background->setSize("100%", "100%");
-		background->setPosition("0%", "0%");
-
-		auto panel = tgui::Panel::create({ "30%", "25%" });
-		panel->setPosition("50%", "50%");
-		panel->getRenderer()->setBorders(2);
-		panel->getRenderer()->setBorderColor(tgui::Color::Black);
-		panel->setOrigin(0.5f, 0.5f);
-
-		auto titleLabel = tgui::Label::create("Select an option");
-		titleLabel->setPosition("50%", "44%");
-		titleLabel->setHorizontalAlignment(tgui::Label::HorizontalAlignment::Center);
-		titleLabel->setVerticalAlignment(tgui::Label::VerticalAlignment::Center);
-		titleLabel->setOrigin(0.5f, 0.5f);
-		titleLabel->getRenderer()->setTextColor(tgui::Color(245, 240, 230));
-		titleLabel->getRenderer()->setTextOutlineColor(tgui::Color(40, 25, 15));
-		titleLabel->getRenderer()->setTextOutlineThickness(1.5f);
-		titleLabel->getRenderer()->setTextSize(26);
-
-		auto joinButton = tgui::Button::create("Join Lobby");
-		joinButton->getRenderer()->setTexture("assets/images/buttons.png");
-		joinButton->setSize("35%", "20%");
-		joinButton->setPosition("5%", "70%");
-		Utils::StyleButton(joinButton);
-		joinButton->getRenderer()->setTextSize(22);
-		joinButton->onPress([&gui, &apiClient, &btnSound, panel, onTransition, onJoin]() {
-			btnSound.play();
-			panel->hideWithEffect(tgui::ShowEffectType::Fade, sf::milliseconds(150));
-			auto joinPanel = CreateJoinPanel(
-				gui,
-				apiClient,
-				btnSound,
-				[panel]() { panel->setVisible(true); },
-				[&gui, &apiClient, &btnSound, panel, onTransition](ApiClient& api, std::string lobbyIdEntered)
+				const auto lobbyId = apiClient.CreateLobby(apiClient.GetUsername());
+				if (!lobbyId)
 				{
-					panel->hideWithEffect(tgui::ShowEffectType::Fade, sf::milliseconds(150));
-					std::string lobbyId{ api.GetLobbyId() };
-					auto host = HostPanel::Create(
-						gui,
-						apiClient,
-						btnSound,
-						lobbyId,
-						[lobbyId](ApiClient& api) { return api.LeaveLobby(lobbyId, api.GetPlayerId()); },
-						[lobbyId, onTransition](ApiClient& api) {
-							bool success{ api.StartMatch(lobbyId, api.GetPlayerId()) };
-							if (success && onTransition) onTransition();
-							return success;
-						}
-					);
-					gui.add(host, "HostPanel");
-					return true;
-				}
-			);
-			gui.add(joinPanel);
-			if (onJoin) onJoin();
-			});
-
-		auto hostButton = tgui::Button::create("Host Lobby");
-		hostButton->setSize("35%", "20%");
-		hostButton->setPosition("60%", "70%");
-		hostButton->getRenderer()->setTexture("assets/images/buttons.png");
-		Utils::StyleButton(hostButton);
-		hostButton->getRenderer()->setTextSize(22);
-		hostButton->onPress([&gui, &apiClient, &btnSound, onHost, onTransition, panel]() {
-			btnSound.play();
-			if (onHost)
-			{
-				std::string lobbyId{ onHost(apiClient, apiClient.GetUsername()) };
-				if (lobbyId.empty())
-				{
-					gui.add(Utils::CreateErrorPopupPanel(gui, "Could not create the lobby.", btnSound));
+					errorLabel->setText("Could not create the lobby.");
 					return;
 				}
-				apiClient.SetLobbyId(lobbyId);
-				panel->hideWithEffect(tgui::ShowEffectType::Fade, sf::milliseconds(150));
-				auto hostPanel = HostPanel::Create(
-					gui,
-					apiClient,
-					btnSound,
-					lobbyId,
-					[lobbyId](ApiClient& api) { return api.LeaveLobby(lobbyId, api.GetPlayerId()); },
-					[lobbyId, onTransition](ApiClient& api) {
-						bool success = api.StartMatch(lobbyId, api.GetPlayerId());
-						if (success && onTransition) onTransition();
-						return success;
-					}
-				);
-				gui.add(hostPanel, "HostPanel");
-			}
+				apiClient.SetLobbyId(lobbyId.value());
+				closeDialog();
+				onLobbyEntered();
 			});
 
-		auto closeButton = tgui::Button::create("X");
-		closeButton->setSize("10%", "10%");
-		closeButton->setPosition("90%", "0%");
-		closeButton->getRenderer()->setTexture("assets/images/buttons.png");
-		closeButton->getRenderer()->setBorders(1);
-		Utils::StyleButton(closeButton);
-		closeButton->getRenderer()->setTextSize(16);
-		closeButton->onPress([panel, onClose, &btnSound]()
+		paper->add(CreateBodyLabel({ 430.0f, 304.0f }, 24, kMutedInk, "or join your friends with a code"));
+
+		auto codeField = tgui::EditBox::create();
+		codeField->setSize(270, 64);
+		codeField->setPosition(300, 386);
+		codeField->setOrigin(0.5f, 0.5f);
+		codeField->setMaximumCharacters(6);
+		codeField->setDefaultText("Lobby code");
+		StylePaperField(codeField, 34);
+		codeField->getRenderer()->setBorders({ 0, 0, 0, 2 });
+		paper->add(codeField);
+
+		const auto joinLobby = [&apiClient, field = codeField.get(), errorLabel, closeDialog, onLobbyEntered]()
 			{
-				btnSound.play();
-				panel->hideWithEffect(tgui::ShowEffectType::Fade, sf::milliseconds(150));
-				if (onClose) onClose();
-			});
-
-		panel->add(background);
-		panel->add(closeButton);
-		panel->add(joinButton);
-		panel->add(hostButton);
-		panel->add(titleLabel);
-		return panel;
-
-	}
-
-	tgui::Panel::Ptr CreateJoinPanel(tgui::Gui& gui, ApiClient& apiClient, sf::Sound& btnSound, 
-		std::function<void()>&& onBack, std::function<bool(ApiClient&, std::string)>&& onJoinLobby)
-	{
-		auto background = tgui::Picture::create("assets/images/mainMenuBackground.png");
-		background->setSize("100%", "100%");
-
-		auto panel = tgui::Panel::create({ "30%", "25%" });
-		panel->setPosition("50%", "50%");
-		panel->setOrigin(0.5f, 0.5f);
-		panel->getRenderer()->setBorders(2);
-		panel->getRenderer()->setBorderColor(tgui::Color::Black);
-
-		auto lobbyEditBox = tgui::EditBox::create();
-		lobbyEditBox->setSize("45%", "20%");
-		lobbyEditBox->setPosition("50%", "42%");
-		lobbyEditBox->getRenderer()->setTexture("assets/images/textBoxbackground.png");
-		lobbyEditBox->getRenderer()->setFont("assets/fonts/Sanchez-Regular.ttf");
-		lobbyEditBox->setDefaultText("Enter lobby ID");
-		lobbyEditBox->setOrigin(0.5f, 0.5f);
-		lobbyEditBox->getRenderer()->setTextSize(26);
-		lobbyEditBox->setMaximumCharacters(6);
-
-		lobbyEditBox->onFocus([lobbyEditBox]() {
-			lobbyEditBox->setDefaultText("");
-			});
-		lobbyEditBox->onUnfocus([lobbyEditBox]()
-			{
-				lobbyEditBox->setDefaultText("Enter lobby ID");
-			});
-
-		auto joinLobbyButton = tgui::Button::create("Join");
-		joinLobbyButton->getRenderer()->setTexture("assets/images/buttons.png");
-		joinLobbyButton->setSize("35%", "20%");
-		joinLobbyButton->setPosition("60%", "70%");
-		Utils::StyleButton(joinLobbyButton);
-		joinLobbyButton->getRenderer()->setTextSize(22);
-		joinLobbyButton->onPress([&gui, onJoinLobby, &apiClient, &btnSound, lobbyEditBox, panel]()
-			{
-				btnSound.play();
-				const std::string lobbyId{ lobbyEditBox->getText().toStdString() };
-
-				if (lobbyId.empty())
+				const std::string code{ field->getText().trim().toUpper().toStdString() };
+				if (code.size() != 6u)
 				{
-					gui.add(Utils::CreateErrorPopupPanel(gui, "Lobby ID can't be empty.", btnSound));
-					return;
-				}
-				if (lobbyId.size() != 6)
-				{
-					gui.add(Utils::CreateErrorPopupPanel(gui, "Lobby ID must be 6 characters long.", btnSound));
+					errorLabel->setText("The lobby code has 6 characters.");
 					return;
 				}
 
-				JoinLobbyResult joinLobbyResult = apiClient.JoinLobbyValidated(lobbyId,
-					apiClient.GetUsername());
-
-				switch (joinLobbyResult)
+				const auto result = apiClient.JoinLobbyValidated(code, apiClient.GetUsername());
+				if (result != JoinLobbyResult::Success)
 				{
-				case JoinLobbyResult::Success:
-					if (onJoinLobby) onJoinLobby(apiClient, lobbyId);
-					panel->setVisible(false);
-					break;
-
-				case JoinLobbyResult::LobbyNotFound:
-					gui.add(Utils::CreateErrorPopupPanel(gui,
-						"Lobby not found. Check the ID and try again.", btnSound));
-					break;
-
-				case JoinLobbyResult::LobbyFull:
-					gui.add(Utils::CreateErrorPopupPanel(gui,
-						"Lobby is full. Try another lobby", btnSound));
-					break;
-
-				case JoinLobbyResult::GameAlreadyStarted:
-					gui.add(Utils::CreateErrorPopupPanel(gui,
-						"Game has already started. You can't join now.", btnSound));
-					break;
-
-				case JoinLobbyResult::NetworkError:
-					gui.add(Utils::CreateErrorPopupPanel(gui,
-						"Network error. Please try again.", btnSound));
-					break;
+					errorLabel->setText(GetJoinError(result));
+					return;
 				}
-			});
-
-		auto backButton = tgui::Button::create("Back");
-		backButton->setSize("35%", "20%");
-		backButton->setPosition("10%", "70%");
-		backButton->getRenderer()->setTexture("assets/images/buttons.png");
-		Utils::StyleButton(backButton);
-		backButton->getRenderer()->setTextSize(22);
-		backButton->onPress([&apiClient, &btnSound, panel, onBack]()
-			{
-				btnSound.play();
-				panel->hideWithEffect(tgui::ShowEffectType::Fade, sf::milliseconds(150));
-				if (onBack) onBack();
-			});
-
-		panel->add(background);
-		panel->add(lobbyEditBox);
-		panel->add(backButton);
-		panel->add(joinLobbyButton);
-		return panel;
+				closeDialog();
+				onLobbyEntered();
+			};
+		codeField->onReturnKeyPress(joinLobby);
+		AddPlank(paper, "Join", { 580.0f, 386.0f }, { 200.0f, 76.0f }, btnSound, joinLobby);
+		return overlay;
 	}
 
-	void StyleButton(const tgui::Button::Ptr& button)
+	void StylePlankButton(const tgui::Button::Ptr& button, unsigned textSize)
 	{
-		button->getRenderer()->setTextColor(tgui::Color(245, 240, 230));
-		button->getRenderer()->setTextOutlineColor(tgui::Color(40, 25, 15));
-		button->getRenderer()->setTextOutlineThickness(1.5f);
-		button->getRenderer()->setOpacity(0.7f);
-		button->getRenderer()->setTextSize(24);
-	}
-
-	void StyleSlider(const tgui::Slider::Ptr& slider)
-	{
-		auto renderer = slider->getRenderer();
-		renderer->setTrackColor(tgui::Color::Black);
-		renderer->setTrackColorHover(tgui::Color::Black);
+		const tgui::String planks{ "assets/images/match/planks.png" };
+		auto renderer = button->getRenderer();
+		renderer->setTexture({ planks, { 0, 0, 580, 176 } });
+		renderer->setTextureHover({ planks, { 0, 176, 580, 176 } });
+		renderer->setTextureDown({ planks, { 0, 0, 580, 176 } });
+		renderer->setTextureDisabled({ planks, { 0, 352, 580, 176 } });
 		renderer->setBorders(0);
-		renderer->setThumbColor(tgui::Color(245, 240, 230));
-		renderer->setThumbColorHover(tgui::Color::White);
+		renderer->setTextColor(tgui::Color(255, 240, 208));
+		renderer->setTextColorDisabled(tgui::Color(176, 164, 144));
+		renderer->setTextSize(textSize);
+	}
+
+	void StylePaperButton(const tgui::Button::Ptr& button)
+	{
+		auto renderer = button->getRenderer();
+		renderer->setBackgroundColor(tgui::Color::Transparent);
+		renderer->setBackgroundColorHover(tgui::Color(139, 107, 63, 60));
+		renderer->setBackgroundColorDown(tgui::Color(139, 107, 63, 100));
+		renderer->setBorders(0);
+		renderer->setTextColor(tgui::Color(122, 42, 32));
+		renderer->setTextSize(20);
+	}
+
+	void StylePaperField(const tgui::EditBox::Ptr& editBox, unsigned textSize)
+	{
+		auto renderer = editBox->getRenderer();
+		renderer->setFont(kBodyFont);
+		renderer->setBackgroundColor(tgui::Color::Transparent);
+		renderer->setBackgroundColorHover(tgui::Color::Transparent);
+		renderer->setBorderColor(tgui::Color(139, 107, 63));
+		renderer->setTextColor(kInk);
+		renderer->setCaretColor(kInk);
+		renderer->setDefaultTextColor(kMutedInk);
+		renderer->setSelectedTextBackgroundColor(kMutedInk);
+		editBox->setTextSize(textSize);
 	}
 }

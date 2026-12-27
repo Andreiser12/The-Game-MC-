@@ -3,6 +3,7 @@ module DatabaseManager;
 DatabaseManager::DatabaseManager(const std::string& databasePath)
 	: m_storage{ std::move(CreateStorage(databasePath)) }
 {
+	m_storage.open_forever();
 	m_storage.sync_schema();
 }
 

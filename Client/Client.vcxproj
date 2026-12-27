@@ -57,12 +57,16 @@
     <ClCompile Include="Panels\SettingsState.cppm" />
     <ClCompile Include="Panels\Utils.cpp" />
     <ClCompile Include="Panels\Utils.cppm" />
+    <ClCompile Include="Widgets\Artwork.cpp" />
+    <ClCompile Include="Widgets\Artwork.cppm" />
     <ClCompile Include="Widgets\CardWidget.cpp" />
     <ClCompile Include="Widgets\CardWidget.cppm" />
     <ClCompile Include="Widgets\DeckWidget.cpp" />
     <ClCompile Include="Widgets\DeckWidget.cppm" />
     <ClCompile Include="Widgets\PileWidget.cpp" />
     <ClCompile Include="Widgets\PileWidget.cppm" />
+    <ClCompile Include="Widgets\SkyWidget.cpp" />
+    <ClCompile Include="Widgets\SkyWidget.cppm" />
     <ClCompile Include="Windows\ConnectionFailedWindow.cpp" />
     <ClCompile Include="Windows\ConnectionFailedWindow.cppm" />
     <ClCompile Include="Windows\IWindow.cppm" />

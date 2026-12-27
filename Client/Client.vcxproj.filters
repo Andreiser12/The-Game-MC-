@@ -38,6 +38,12 @@
     <ClCompile Include="Panels\Utils.cppm">
       <Filter>Panels</Filter>
     </ClCompile>
+    <ClCompile Include="Widgets\Artwork.cpp">
+      <Filter>Widgets</Filter>
+    </ClCompile>
+    <ClCompile Include="Widgets\Artwork.cppm">
+      <Filter>Widgets</Filter>
+    </ClCompile>
     <ClCompile Include="Widgets\CardWidget.cpp">
       <Filter>Widgets</Filter>
     </ClCompile>
@@ -54,6 +60,12 @@
       <Filter>Widgets</Filter>
     </ClCompile>
     <ClCompile Include="Widgets\PileWidget.cppm">
+      <Filter>Widgets</Filter>
+    </ClCompile>
+    <ClCompile Include="Widgets\SkyWidget.cpp">
+      <Filter>Widgets</Filter>
+    </ClCompile>
+    <ClCompile Include="Widgets\SkyWidget.cppm">
       <Filter>Widgets</Filter>
     </ClCompile>
     <ClCompile Include="Windows\ConnectionFailedWindow.cpp">

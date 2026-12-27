@@ -1,21 +1,20 @@
 module;
-#include <array>
-#include <string>
+#include <functional>
 #include <memory>
 
 #include <SFML/Graphics.hpp>
 #include <SFML/Audio.hpp>
 #include <TGUI/TGUI.hpp>
 #include <TGUI/Backend/SFML-Graphics.hpp>
-#include <filesystem>
 
 export module MainMenuWindow;
 
 import IWindow;
 import ApiClient;
 import GamePanel;
+import HostPanel;
 import SettingsState;
-import Utils;
+import SkyWidget;
 
 export class MainMenuWindow : public IWindow
 {
@@ -31,44 +30,35 @@ public:
 	void Draw() override;
 	void Update();
 
-	void ExitButtonPressed();
-	void SettingsButtonPressed();
-	void OpenProfilePanel();
-	void OpenAvatarFileDialog();
-	void ProfileButtonPressed();
-	void PlayPanelPressed();
-	void CloseHostPanel();
-	void ShutdownLobby();
-
 private:
 	void LoadWidgets() override;
+	void AddDecorations();
+	void AddMenuButton(const tgui::String& text, float y, tgui::Vector2f size, std::function<void()> onPress);
+	void OpenSettingsPanel();
+	void OpenProfilePanel();
+	void OpenDeleteAccountPanel();
+	void OpenAvatarFileDialog();
+	void OpenExitPanel();
+	void OpenLobby();
+	void UpdateLobby();
+	void ShutdownLobby();
+	void RemoveClosedDialogs();
 	void GoBackToMenu();
 	void ApplySettings();
+	void UpdateView();
 	void TransitionToGame();
 
 private:
 	sf::RenderWindow& m_window;
 	tgui::Gui m_mainMenu;
-	tgui::Picture::Ptr m_background;
+	std::unique_ptr<SkyWidget> m_sky;
+	std::unique_ptr<HostPanel> m_hostPanel;
 	std::shared_ptr<GamePanel> m_gamePanel;
-	sf::Clock m_lobbyPollCheck;
-	bool m_gameStartedLocally{ false };
 	bool m_returnToMenu{ false };
 	SettingsState m_settings;
 
-	inline static constexpr std::array<uint8_t, 11> m_textSizes = {
-		8u,
-		10u,
-		12u,
-		14u,
-		18u,
-		16u,
-		20u,
-		22u,
-		24u,
-		24u,
-		24u
-	};
+	inline static constexpr float kViewWidth{ 1920.0f };
+	inline static constexpr float kViewHeight{ 1080.0f };
 
 	ApiClient& m_apiClient;
 	sf::Music m_bgMusic;

@@ -5,6 +5,7 @@ module;
 module ConnectionFailedWindow;
 
 import IWindow;
+import Utils;
 
 ConnectionFailedWindow::ConnectionFailedWindow(sf::RenderWindow& window) : m_connectionFailed{ window }
 {
@@ -23,15 +24,18 @@ void ConnectionFailedWindow::Draw()
 
 void ConnectionFailedWindow::LoadWidgets()
 {
-	auto errorLabel = tgui::Label::create();
-	errorLabel->setSize( "66.67%", "12.5%");
-	errorLabel->setPosition("50%", "50%");
-	errorLabel->setOrigin(0.5f, 0.5f);
-	errorLabel->setText("Couldn't connect to the server");
-	errorLabel->setHorizontalAlignment(tgui::Label::HorizontalAlignment::Center);
-	errorLabel->setVerticalAlignment(tgui::Label::VerticalAlignment::Center);
-	errorLabel->getRenderer()->setTextColor(tgui::Color::Red);
-	errorLabel->getRenderer()->setTextSize(24);
-	m_connectionFailed.add(errorLabel);
+	auto background = tgui::Picture::create("assets/images/menu/loginBackground.jpg");
+	background->setSize({ "100%", "100%" });
+	m_connectionFailed.add(background);
 
+	auto paper = tgui::Picture::create("assets/images/match/resultPaper.png");
+	paper->setSize(500, 176);
+	paper->setPosition(320, 280);
+	paper->setOrigin(0.5f, 0.5f);
+	m_connectionFailed.add(paper);
+
+	m_connectionFailed.add(Utils::CreateBodyLabel({ 320.0f, 262.0f }, 25, Utils::kRedInk,
+		"Couldn't connect to the server"));
+	m_connectionFailed.add(Utils::CreateBodyLabel({ 320.0f, 304.0f }, 18, Utils::kInk,
+		"Start the server, then open the game again."));
 }
